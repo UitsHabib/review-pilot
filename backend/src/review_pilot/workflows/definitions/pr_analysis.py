@@ -3,7 +3,8 @@ from dataclasses import dataclass
 from temporalio import workflow
 from temporalio.common import RetryPolicy
 
-from review_pilot.workflows.activities import fetch_pr_metadata
+with workflow.unsafe.imports_passed_through():
+    from review_pilot.workflows.activities import fetch_pr_metadata
 
 
 @dataclass

@@ -1,6 +1,7 @@
 import json
 import re
 from dataclasses import dataclass
+from temporalio import activity
 from review_pilot.providers.ai import subprocess_manager
 from review_pilot.core.config import settings
 
@@ -32,6 +33,7 @@ def parse_github_pr_url(pr_url: str) -> tuple[str, int]:
     return f"{owner}/{repo}", int(pr_number)
 
 
+@activity.defn
 async def fetch_pr_metadata(pr_url: str) -> GitHubPRMetadata:
     """Fetch PR metadata using GitHub CLI."""
     repo, pr_number = parse_github_pr_url(pr_url)

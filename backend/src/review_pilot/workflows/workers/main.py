@@ -3,6 +3,10 @@ import signal
 import logging
 from temporalio.client import Client
 from temporalio.worker import Worker
+from temporalio.worker.workflow_sandbox import (
+    SandboxedWorkflowRunner,
+    SandboxRestrictions,
+)
 
 from review_pilot.core.config import settings
 from review_pilot.core.logging import setup_logging
@@ -44,6 +48,11 @@ class TemporalWorker:
                 workflows=[PRAnalysisWorkflow],
                 activities=[fetch_pr_metadata],
                 max_concurrent_activities=4,
+                workflow_runner=SandboxedWorkflowRunner(
+                    restrictions=SandboxRestrictions.default.with_passthrough_modules(
+                        "review_pilot"
+                    )
+                ),
             )
 
             logger.info("Starting Temporal worker...")

@@ -7,6 +7,10 @@ from sqlalchemy import Uuid as UUID
 from review_pilot.db.base import Base
 
 
+def _values(enum_cls: type[Enum]) -> list[str]:
+    return [m.value for m in enum_cls]
+
+
 class ReviewTicketStatus(str, Enum):
     NOT_STARTED = "not-started"
     UNDERSTANDING = "understanding"
@@ -32,13 +36,13 @@ class ReviewTicket(Base):
     title = Column(String, nullable=False)
     author = Column(String, nullable=False)
     status: Mapped[ReviewTicketStatus] = mapped_column(
-        SQLEnum(ReviewTicketStatus),
+        SQLEnum(ReviewTicketStatus, values_callable=_values),
         nullable=False,
         default=ReviewTicketStatus.NOT_STARTED,
         index=True,
     )
     priority: Mapped[ReviewTicketPriority] = mapped_column(
-        SQLEnum(ReviewTicketPriority),
+        SQLEnum(ReviewTicketPriority, values_callable=_values),
         nullable=False,
         default=ReviewTicketPriority.STANDARD,
     )

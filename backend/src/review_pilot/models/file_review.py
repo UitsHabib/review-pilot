@@ -6,6 +6,10 @@ from sqlalchemy import Uuid as UUID
 from review_pilot.db.base import Base
 
 
+def _values(enum_cls: type[Enum]) -> list[str]:
+    return [m.value for m in enum_cls]
+
+
 class FileReviewStatus(str, Enum):
     NOT_REVIEWED = "not-reviewed"
     REVIEWED = "reviewed"
@@ -32,13 +36,13 @@ class FileReview(Base):
     )
     file_path = Column(String, nullable=False)
     status: Mapped[FileReviewStatus] = mapped_column(
-        SQLEnum(FileReviewStatus),
+        SQLEnum(FileReviewStatus, values_callable=_values),
         nullable=False,
         default=FileReviewStatus.NOT_REVIEWED,
         index=True,
     )
     risk_score = Column(Float, nullable=False, default=0.0)
     importance: Mapped[FileImportance] = mapped_column(
-        SQLEnum(FileImportance), nullable=False, default=FileImportance.MEDIUM
+        SQLEnum(FileImportance, values_callable=_values), nullable=False, default=FileImportance.MEDIUM
     )
     reviewed_at = Column(DateTime, nullable=True)
