@@ -1,0 +1,19 @@
+{
+  "name": "review-pilot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:frontend": "pnpm --filter frontend dev",
+    "dev:backend": "cd backend && uv run uvicorn review_pilot.main:app --reload",
+    "dev:worker": "cd backend && uv run python -m review_pilot.workflows.workers.main",
+    "dev": "concurrently --kill-others \"pnpm dev:frontend\" \"pnpm dev:backend\" \"pnpm dev:worker\"",
+    "build": "pnpm --filter frontend build",
+    "test": "pnpm --filter frontend test && cd backend && uv run pytest",
+    "typecheck": "pnpm --filter frontend typecheck && cd backend && uv run mypy src/",
+    "lint": "pnpm --filter frontend lint && cd backend && uv run ruff check ."
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
