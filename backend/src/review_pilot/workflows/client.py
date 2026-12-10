@@ -1,7 +1,10 @@
 import uuid
-from temporalio.client import Client
+from datetime import timedelta
+from temporalio.client import Client, WorkflowExecutionStatus
 from review_pilot.core.config import settings
-from review_pilot.workflows.definitions import PRAnalysisWorkflow
+from review_pilot.workflows.definitions import PRAnalysisInput, PRAnalysisWorkflow
+
+WORKFLOW_EXECUTION_TIMEOUT = timedelta(minutes=10)
 
 
 class TemporalClient:
@@ -15,35 +18,42 @@ class TemporalClient:
             namespace=settings.temporal_namespace,
         )
 
+    async def _ensure_connected(self) -> Client:
+        if self.client is None:
+            await self.connect()
+        assert self.client is not None
+        return self.client
+
     async def disconnect(self) -> None:
         """Disconnect from Temporal server."""
         self.client = None
 
-    async def start_pr_analysis_workflow(self, pr_url: str) -> str:
-        """Start PR analysis workflow and return workflow ID immediately."""
-        if not self.client:
-            raise RuntimeError("Temporal client not connected")
+    @staticmethod
+    def new_workflow_id(ticket_id: str) -> str:
+        return f"pr-analysis-{ticket_id}-{uuid.uuid4()}"
 
-        workflow_id = str(uuid.uuid4())
-        await self.client.start_workflow(
+    async def start_pr_analysis_workflow(
+        self, ticket_id: str, pr_url: str, workflow_id: str | None = None
+    ) -> str:
+        """Start PR ingestion; returns the workflow ID. The run ID is recorded by the workflow."""
+        client = await self._ensure_connected()
+
+        workflow_id = workflow_id or self.new_workflow_id(ticket_id)
+        await client.start_workflow(
             PRAnalysisWorkflow.run,
-            pr_url,
+            PRAnalysisInput(ticket_id=ticket_id, pr_url=pr_url),
             id=workflow_id,
             task_queue="default",
+            execution_timeout=WORKFLOW_EXECUTION_TIMEOUT,
         )
         return workflow_id
 
-    async def get_workflow_status(self, workflow_id: str) -> str:
-        """Get workflow execution status."""
-        if not self.client:
-            raise RuntimeError("Temporal client not connected")
+    async def is_workflow_running(self, workflow_id: str) -> bool:
+        """Whether Temporal still considers the workflow running."""
+        client = await self._ensure_connected()
 
-        handle = self.client.get_workflow_handle(workflow_id)
-        try:
-            await handle.result()
-            return "COMPLETED"
-        except Exception:
-            return "RUNNING"
+        description = await client.get_workflow_handle(workflow_id).describe()
+        return description.status == WorkflowExecutionStatus.RUNNING
 
 
 temporal_client = TemporalClient()

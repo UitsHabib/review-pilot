@@ -1,14 +1,45 @@
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from review_pilot.core.exceptions import IngestionErrorCode
 from review_pilot.db.session import get_db
-from review_pilot.models import ReviewTicketStatus
-from review_pilot.repositories import ReviewTicketRepository, WorkflowExecutionRepository
-from review_pilot.schemas import ReviewTicketCreate, ReviewTicketResponse
-from review_pilot.workflows import temporal_client
+from review_pilot.models import FileReview, IngestionStatus, ReviewTicket, ReviewTicketStatus
+from review_pilot.repositories import (
+    FileReviewRepository,
+    PRCommitRepository,
+    ReviewTicketRepository,
+)
+from review_pilot.schemas import (
+    FileDiffResponse,
+    FileReviewResponse,
+    PRCommitResponse,
+    ReviewTicketCreate,
+    ReviewTicketDetailResponse,
+    ReviewTicketResponse,
+)
+from review_pilot.services.ingestion import (
+    is_ingestion_stale,
+    mark_ingestion_failed,
+    start_ingestion,
+)
+from review_pilot.workflows.activities.github_service import parse_github_pr_url
 
 router = APIRouter(prefix="/review-tickets", tags=["review-tickets"])
+
+
+def _normalize_pr_url(pr_url: str) -> tuple[str, str, int]:
+    """Return (canonical_url, owner/repo, number); raises ValueError if invalid."""
+    repository, number = parse_github_pr_url(pr_url.strip())
+    return f"https://github.com/{repository}/pull/{number}", repository, number
+
+
+async def _get_ticket_or_404(db: AsyncSession, ticket_id: UUID) -> ReviewTicket:
+    ticket = await ReviewTicketRepository(db).get_by_id(ticket_id)
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    return ticket
 
 
 @router.post("", response_model=ReviewTicketResponse)
@@ -16,64 +47,103 @@ async def create_review_ticket(
     ticket_create: ReviewTicketCreate,
     db: AsyncSession = Depends(get_db),
 ) -> ReviewTicketResponse:
-    """Create a new review ticket and start workflow."""
-    repo = ReviewTicketRepository(db)
+    """Create a review ticket (or return the existing one) and start ingestion."""
+    try:
+        pr_url, repository, pr_number = _normalize_pr_url(ticket_create.pr_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
-    # Check if ticket already exists for this PR URL
-    existing = await repo.get_by_pr_url(ticket_create.pr_url)
+    repo = ReviewTicketRepository(db)
+    existing = await repo.get_by_pr_url(pr_url)
     if existing:
+        if existing.ingestion_status == IngestionStatus.FAILED:
+            await start_ingestion(existing, db)
         return ReviewTicketResponse.model_validate(existing)
 
-    # Create new ticket (placeholder values for now)
     ticket = await repo.create(
-        pr_url=ticket_create.pr_url,
-        github_pr_id=0,
-        repository="",
+        pr_url=pr_url,
+        github_pr_id=pr_number,
+        repository=repository,
         title="",
         author="",
         status=ReviewTicketStatus.NOT_STARTED.value,
         priority=ticket_create.priority or "standard",
+        ingestion_status=IngestionStatus.PENDING,
     )
-
-    # Persist ticket
     await db.commit()
     await db.refresh(ticket)
 
-    # Start Temporal workflow asynchronously
-    try:
-        workflow_id = await temporal_client.start_pr_analysis_workflow(ticket_create.pr_url)
-
-        # Create workflow execution record
-        workflow_repo = WorkflowExecutionRepository(db)
-        await workflow_repo.create(
-            ticket_id=ticket.id,
-            workflow_id=workflow_id,
-            run_id=None,
-            workflow_type="pr_analysis",
-            status="PENDING",
-        )
-        await db.commit()
-    except Exception:
-        # Log error but don't fail the ticket creation
-        # The workflow can be retried later
-        pass
-
+    await start_ingestion(ticket, db)
     return ReviewTicketResponse.model_validate(ticket)
 
 
-@router.get("/{ticket_id}", response_model=ReviewTicketResponse)
-async def get_review_ticket(
+@router.post("/{ticket_id}/refresh", response_model=ReviewTicketResponse, status_code=202)
+async def refresh_review_ticket(
     ticket_id: UUID,
     db: AsyncSession = Depends(get_db),
 ) -> ReviewTicketResponse:
-    """Get a review ticket by ID."""
-    repo = ReviewTicketRepository(db)
-    ticket = await repo.get_by_id(ticket_id)
+    """Re-run PR ingestion unless a non-stale run is already in progress."""
+    ticket = await _get_ticket_or_404(db, ticket_id)
 
-    if not ticket:
-        raise HTTPException(status_code=404, detail="Ticket not found")
+    if ticket.ingestion_status == IngestionStatus.RUNNING:
+        if not await is_ingestion_stale(ticket, db):
+            raise HTTPException(status_code=409, detail="Ingestion is already running")
+        await mark_ingestion_failed(ticket, db, IngestionErrorCode.TIMEOUT)
 
+    if not await ReviewTicketRepository(db).try_begin_ingestion(ticket_id):
+        raise HTTPException(status_code=409, detail="Ingestion is already running")
+
+    await db.refresh(ticket)
+    await start_ingestion(ticket, db)
     return ReviewTicketResponse.model_validate(ticket)
+
+
+@router.get("/{ticket_id}", response_model=ReviewTicketDetailResponse)
+async def get_review_ticket(
+    ticket_id: UUID,
+    db: AsyncSession = Depends(get_db),
+) -> ReviewTicketDetailResponse:
+    """Get a review ticket by ID, including its commits."""
+    ticket = await _get_ticket_or_404(db, ticket_id)
+    commits = await PRCommitRepository(db).get_all_by_ticket(ticket_id)
+    files_count = await db.scalar(
+        select(func.count()).select_from(FileReview).where(FileReview.ticket_id == ticket_id)
+    )
+    base = ReviewTicketResponse.model_validate(ticket)
+    return ReviewTicketDetailResponse(
+        **base.model_dump(),
+        commits=[PRCommitResponse.model_validate(c) for c in commits],
+        files_count=files_count or 0,
+    )
+
+
+@router.get("/{ticket_id}/files", response_model=list[FileReviewResponse])
+async def list_ticket_files(
+    ticket_id: UUID,
+    db: AsyncSession = Depends(get_db),
+) -> list[FileReviewResponse]:
+    """List the files changed in a PR, ordered by path."""
+    await _get_ticket_or_404(db, ticket_id)
+    files = await FileReviewRepository(db).get_all_by_ticket(ticket_id)
+    return [FileReviewResponse.model_validate(f) for f in files]
+
+
+@router.get("/{ticket_id}/files/{file_id}/diff", response_model=FileDiffResponse)
+async def get_file_diff(
+    ticket_id: UUID,
+    file_id: UUID,
+    db: AsyncSession = Depends(get_db),
+) -> FileDiffResponse:
+    """Get the stored diff for one file of a ticket."""
+    file = await FileReviewRepository(db).get_by_id(file_id)
+    if not file or file.ticket_id != ticket_id:
+        raise HTTPException(status_code=404, detail="File not found")
+    return FileDiffResponse(
+        file_id=file.id,
+        file_path=file.file_path,
+        diff=file.diff,
+        diff_truncated=file.diff_truncated,
+    )
 
 
 @router.get("", response_model=list[ReviewTicketResponse])

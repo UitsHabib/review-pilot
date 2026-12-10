@@ -3,6 +3,7 @@ import { useReviewTickets } from '../../hooks/useReviewTickets';
 import { useReview } from '../../context/ReviewContext';
 import { apiClient } from '../../services/api';
 import { ReviewTicketDetail } from './ReviewTicketDetail';
+import { ingestionErrorMessage, ingestionLabel } from './ingestion';
 
 export function ReviewTicketList() {
   const { tickets, isLoading, error, mutate } = useReviewTickets();
@@ -38,7 +39,7 @@ export function ReviewTicketList() {
         >
           ← Back to list
         </button>
-        <ReviewTicketDetail ticket={state.selectedTicket} />
+        <ReviewTicketDetail ticketId={state.selectedTicket.id} />
       </div>
     );
   }
@@ -94,11 +95,34 @@ export function ReviewTicketList() {
             <div className="flex justify-between items-start mb-2">
               <div>
                 <h3 className="text-lg font-semibold text-slate-900">
-                  {ticket.title || 'Untitled'}
+                  {ticket.title ||
+                    (ticket.ingestion_status === 'pending' || ticket.ingestion_status === 'running'
+                      ? 'Fetching PR…'
+                      : 'Untitled')}
                 </h3>
-                <p className="text-sm text-slate-600">{ticket.pr_url}</p>
+                <p className="text-sm text-slate-600">
+                  {ticket.repository ? `${ticket.repository} • ` : ''}
+                  {ticket.pr_url}
+                </p>
               </div>
               <div className="flex gap-2">
+                {ticket.ingestion_status !== 'completed' && (
+                  <span
+                    data-testid="ingestion-badge"
+                    title={
+                      ticket.ingestion_status === 'failed'
+                        ? ingestionErrorMessage(ticket.ingestion_error)
+                        : undefined
+                    }
+                    className={`px-3 py-1 rounded-full text-sm font-medium ${
+                      ticket.ingestion_status === 'failed'
+                        ? 'bg-red-100 text-red-800'
+                        : 'bg-slate-100 text-slate-800'
+                    }`}
+                  >
+                    {ingestionLabel(ticket)}
+                  </span>
+                )}
                 <span
                   className={`px-3 py-1 rounded-full text-sm font-medium ${
                     ticket.status === 'completed'
@@ -124,8 +148,14 @@ export function ReviewTicketList() {
               </div>
             </div>
             <p className="text-sm text-slate-600">
-              By {ticket.author} • {new Date(ticket.created_at).toLocaleDateString()}
+              {ticket.author ? `By ${ticket.author} • ` : ''}
+              {new Date(ticket.created_at).toLocaleDateString()}
             </p>
+            {ticket.ingestion_status === 'failed' && (
+              <p className="text-sm text-red-700 mt-1">
+                {ingestionErrorMessage(ticket.ingestion_error)}
+              </p>
+            )}
           </div>
         ))}
       </div>

@@ -11,6 +11,18 @@ class FileReviewResponse(BaseModel):
     risk_score: float
     importance: str
     reviewed_at: datetime | None
+    change_type: str
+    additions: int
+    deletions: int
+    previous_path: str | None
+    diff_truncated: bool
 
     class Config:
         from_attributes = True
+
+
+class FileDiffResponse(BaseModel):
+    file_id: UUID
+    file_path: str
+    diff: str | None
+    diff_truncated: bool

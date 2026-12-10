@@ -1,11 +1,30 @@
 import {
+  ChangedFile,
+  FileDiff,
   HealthCheckResponse,
   ReviewTicket,
   ReviewTicketCreate,
+  ReviewTicketDetail,
 } from '../types/api';
 
 const API_BASE = 'http://localhost:8000';
 const REQUEST_TIMEOUT = 30000;
+
+async function errorMessage(response: Response): Promise<string> {
+  const fallback = `HTTP ${response.status}: ${response.statusText}`;
+  try {
+    const body = await response.json();
+    const detail = body?.detail;
+    if (typeof detail === 'string') return detail;
+    if (Array.isArray(detail)) {
+      const messages = detail.map((d) => d?.msg).filter(Boolean);
+      if (messages.length > 0) return messages.join('; ');
+    }
+  } catch {
+    // Non-JSON error body: use the generic message.
+  }
+  return fallback;
+}
 
 class APIClient {
   private async request<T>(
@@ -27,9 +46,7 @@ class APIClient {
       });
 
       if (!response.ok) {
-        throw new Error(
-          `HTTP ${response.status}: ${response.statusText}`
-        );
+        throw new Error(await errorMessage(response));
       }
 
       return await response.json() as T;
@@ -53,8 +70,22 @@ class APIClient {
     });
   }
 
-  async getReviewTicket(id: string): Promise<ReviewTicket> {
-    return this.request<ReviewTicket>(`/review-tickets/${id}`);
+  async getReviewTicket(id: string): Promise<ReviewTicketDetail> {
+    return this.request<ReviewTicketDetail>(`/review-tickets/${id}`);
+  }
+
+  async getTicketFiles(id: string): Promise<ChangedFile[]> {
+    return this.request<ChangedFile[]>(`/review-tickets/${id}/files`);
+  }
+
+  async getFileDiff(ticketId: string, fileId: string): Promise<FileDiff> {
+    return this.request<FileDiff>(`/review-tickets/${ticketId}/files/${fileId}/diff`);
+  }
+
+  async refreshTicket(id: string): Promise<ReviewTicket> {
+    return this.request<ReviewTicket>(`/review-tickets/${id}/refresh`, {
+      method: 'POST',
+    });
   }
 
   async listReviewTickets(): Promise<ReviewTicket[]> {

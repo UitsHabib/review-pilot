@@ -1,3 +1,4 @@
+from enum import Enum
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -7,6 +8,25 @@ from starlette.status import (
     HTTP_404_NOT_FOUND,
     HTTP_500_INTERNAL_SERVER_ERROR,
 )
+
+
+class IngestionErrorCode(str, Enum):
+    NOT_FOUND = "not_found"
+    AUTH = "auth"
+    RATE_LIMITED = "rate_limited"
+    INVALID_URL = "invalid_url"
+    UNKNOWN = "unknown"
+    START_FAILED = "start_failed"
+    TIMEOUT = "timeout"
+    LEGACY = "legacy"
+
+
+NON_RETRYABLE_INGESTION_CODES = [
+    IngestionErrorCode.NOT_FOUND.value,
+    IngestionErrorCode.AUTH.value,
+    IngestionErrorCode.RATE_LIMITED.value,
+    IngestionErrorCode.INVALID_URL.value,
+]
 
 
 class ReviewPilotException(Exception):
