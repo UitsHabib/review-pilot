@@ -7,7 +7,7 @@ import {
   ReviewTicketDetail,
 } from '../types/api';
 
-const API_BASE = 'http://localhost:8000';
+const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000';
 const REQUEST_TIMEOUT = 30000;
 
 async function errorMessage(response: Response): Promise<string> {
