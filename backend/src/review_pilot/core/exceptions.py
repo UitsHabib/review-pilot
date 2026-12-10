@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.status import (
@@ -32,15 +34,15 @@ class ServiceUnavailableError(ReviewPilotException):
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(ReviewPilotException)
     async def review_pilot_exception_handler(
-        request: Request, exc: ReviewPilotException
-    ):
+        request: Request[Any], exc: ReviewPilotException
+    ) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
             content={"status": exc.status_code, "message": exc.message},
         )
 
     @app.exception_handler(Exception)
-    async def general_exception_handler(request: Request, exc: Exception):
+    async def general_exception_handler(request: Request[Any], exc: Exception) -> JSONResponse:
         return JSONResponse(
             status_code=HTTP_500_INTERNAL_SERVER_ERROR,
             content={

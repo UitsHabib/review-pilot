@@ -18,7 +18,9 @@ jobs:
           node-version: lts/*
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v2
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
 
       - name: Get pnpm store directory
         id: pnpm-cache
@@ -26,7 +28,7 @@ jobs:
         run: echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
 
       - name: Setup pnpm cache
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
           key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
@@ -50,6 +52,10 @@ jobs:
 
   backend:
     runs-on: ubuntu-latest
+    env:
+      TEMPORAL_HOST: localhost
+      TEMPORAL_PORT: '7233'
+      TEMPORAL_NAMESPACE: default
     services:
       postgres:
         image: postgres:15-alpine
@@ -87,7 +93,7 @@ jobs:
 
       - name: Create test database
         env:
-          DATABASE_URL: postgresql://user:password@localhost:5432/review_pilot_test
+          DATABASE_URL: postgresql+psycopg://user:password@localhost:5432/review_pilot_test
         run: |
           cd backend
           psql -h localhost -U user -d postgres -c "CREATE DATABASE review_pilot_test;"
@@ -95,21 +101,21 @@ jobs:
 
       - name: Run database migrations
         env:
-          DATABASE_URL: postgresql://user:password@localhost:5432/review_pilot
+          DATABASE_URL: postgresql+psycopg://user:password@localhost:5432/review_pilot
         run: cd backend && uv run alembic upgrade head
 
       - name: Test database migrations
         env:
-          DATABASE_URL: postgresql://user:password@localhost:5432/review_pilot
+          DATABASE_URL: postgresql+psycopg://user:password@localhost:5432/review_pilot
         run: cd backend && uv run pytest tests/db/ -v
 
       - name: Run backend tests
         env:
-          DATABASE_URL: postgresql://user:password@localhost:5432/review_pilot
+          DATABASE_URL: postgresql+psycopg://user:password@localhost:5432/review_pilot
         run: cd backend && uv run pytest --cov=src/ --cov-report=xml -v
 
       - name: Upload coverage
-        uses: codecov/codecov-action@v3
+        uses: codecov/codecov-action@v4
         with:
           files: ./backend/coverage.xml
           fail_ci_if_error: false

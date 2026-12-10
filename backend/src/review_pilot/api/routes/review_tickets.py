@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from review_pilot.db.session import get_db
-from review_pilot.models import ReviewTicket, ReviewTicketStatus
+from review_pilot.models import ReviewTicketStatus
 from review_pilot.repositories import ReviewTicketRepository, WorkflowExecutionRepository
 from review_pilot.schemas import ReviewTicketCreate, ReviewTicketResponse
 from review_pilot.workflows import temporal_client
@@ -53,7 +53,7 @@ async def create_review_ticket(
             status="PENDING",
         )
         await db.commit()
-    except Exception as e:
+    except Exception:
         # Log error but don't fail the ticket creation
         # The workflow can be retried later
         pass

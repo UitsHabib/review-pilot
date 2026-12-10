@@ -1,5 +1,5 @@
 {
-  "name": "review-pilot-frontend",
+  "name": "frontend",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -11,7 +11,7 @@
     "test:ui": "vitest --ui",
     "coverage": "vitest --coverage",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src --ext ts,tsx"
+    "lint": "eslint src"
   },
   "dependencies": {
     "react": "^18.2.0",

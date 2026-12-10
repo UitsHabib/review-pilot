@@ -1,7 +1,7 @@
 import uuid
 from temporalio.client import Client
 from review_pilot.core.config import settings
-from review_pilot.workflows.definitions import PRAnalysisWorkflow, PRAnalysisResult
+from review_pilot.workflows.definitions import PRAnalysisWorkflow
 
 
 class TemporalClient:
@@ -11,13 +11,13 @@ class TemporalClient:
     async def connect(self) -> None:
         """Connect to Temporal server."""
         self.client = await Client.connect(
-            f"{settings.temporal_host}:{settings.temporal_port}"
+            f"{settings.temporal_host}:{settings.temporal_port}",
+            namespace=settings.temporal_namespace,
         )
 
     async def disconnect(self) -> None:
         """Disconnect from Temporal server."""
-        if self.client:
-            await self.client.aclose()
+        self.client = None
 
     async def start_pr_analysis_workflow(self, pr_url: str) -> str:
         """Start PR analysis workflow and return workflow ID immediately."""
@@ -30,7 +30,6 @@ class TemporalClient:
             pr_url,
             id=workflow_id,
             task_queue="default",
-            namespace=settings.temporal_namespace,
         )
         return workflow_id
 

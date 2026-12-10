@@ -13,7 +13,7 @@ class FileReviewRepository(BaseRepository[FileReview]):
         result = await self.session.execute(
             select(FileReview).where(FileReview.ticket_id == ticket_id)
         )
-        return result.scalars().all()
+        return list(result.scalars().all())
 
     async def get_by_ticket_and_path(
         self, ticket_id: UUID, file_path: str

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, DateTime, ForeignKey, Index
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import Column, DateTime, ForeignKey
+from sqlalchemy import Uuid as UUID
 from review_pilot.db.base import Base
 
 
@@ -23,8 +23,3 @@ class AIConversation(Base):
     )
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     updated_at = Column(DateTime, nullable=False, default=datetime.utcnow)
-
-    __table_args__ = (
-        Index("ix_ai_conversations_ticket_id", "ticket_id"),
-        Index("ix_ai_conversations_file_id", "file_id"),
-    )

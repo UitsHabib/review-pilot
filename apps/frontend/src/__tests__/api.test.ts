@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { getHealth, createReviewTicket } from '../services/api';
+import { apiClient } from '../services/api';
+
+const { getHealth, createReviewTicket } = {
+  getHealth: () => apiClient.getHealth(),
+  createReviewTicket: (url: string) => apiClient.createReviewTicket(url),
+};
 
 
 describe('API Client', () => {

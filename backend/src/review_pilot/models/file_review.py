@@ -1,8 +1,8 @@
 import uuid
-from datetime import datetime
 from enum import Enum
-from sqlalchemy import Column, String, Float, DateTime, Enum as SQLEnum, ForeignKey, Index
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import Column, String, Float, DateTime, Enum as SQLEnum, ForeignKey
+from sqlalchemy import Uuid as UUID
 from review_pilot.db.base import Base
 
 
@@ -31,19 +31,14 @@ class FileReview(Base):
         index=True,
     )
     file_path = Column(String, nullable=False)
-    status = Column(
+    status: Mapped[FileReviewStatus] = mapped_column(
         SQLEnum(FileReviewStatus),
         nullable=False,
         default=FileReviewStatus.NOT_REVIEWED,
         index=True,
     )
     risk_score = Column(Float, nullable=False, default=0.0)
-    importance = Column(
+    importance: Mapped[FileImportance] = mapped_column(
         SQLEnum(FileImportance), nullable=False, default=FileImportance.MEDIUM
     )
     reviewed_at = Column(DateTime, nullable=True)
-
-    __table_args__ = (
-        Index("ix_file_reviews_ticket_id", "ticket_id"),
-        Index("ix_file_reviews_status", "status"),
-    )

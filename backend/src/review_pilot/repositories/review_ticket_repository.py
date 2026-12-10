@@ -18,4 +18,4 @@ class ReviewTicketRepository(BaseRepository[ReviewTicket]):
         result = await self.session.execute(
             select(ReviewTicket).where(ReviewTicket.status == status)
         )
-        return result.scalars().all()
+        return list(result.scalars().all())

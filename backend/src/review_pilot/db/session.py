@@ -1,3 +1,6 @@
+from collections.abc import AsyncGenerator
+from typing import Any
+
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     AsyncEngine,
@@ -41,16 +44,16 @@ def _get_session_maker() -> async_sessionmaker[AsyncSession]:
 
 class _EngineProxy:
     """Lazy proxy for engine to avoid initialization at module load time."""
-    def __getattr__(self, name: str):
+    def __getattr__(self, name: str) -> Any:
         return getattr(_get_engine(), name)
 
 
 class _SessionMakerProxy:
     """Lazy proxy for session maker to avoid initialization at module load time."""
-    def __call__(self, *args, **kwargs):
+    def __call__(self, *args: Any, **kwargs: Any) -> AsyncSession:
         return _get_session_maker()(*args, **kwargs)
 
-    def __getattr__(self, name: str):
+    def __getattr__(self, name: str) -> Any:
         return getattr(_get_session_maker(), name)
 
 
@@ -58,7 +61,7 @@ engine = _EngineProxy()
 AsyncSessionLocal = _SessionMakerProxy()
 
 
-async def get_db() -> AsyncSession:
+async def get_db() -> AsyncGenerator[AsyncSession, None]:
     session_maker = _get_session_maker()
     async with session_maker() as session:
         yield session

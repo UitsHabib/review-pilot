@@ -1,5 +1,4 @@
 from review_pilot.providers.ai.interfaces import BaseAgent, AnalysisResult
-from review_pilot.providers.ai.subprocess_manager import subprocess_manager
 
 
 class PydanticAIAgent(BaseAgent):

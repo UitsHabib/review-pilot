@@ -15,7 +15,7 @@ class GitHubPRMetadata:
     commits: list[str]
 
 
-def parse_github_pr_url(pr_url: str) -> tuple[str, str, int]:
+def parse_github_pr_url(pr_url: str) -> tuple[str, int]:
     """Parse GitHub PR URL to extract owner, repo, and PR number.
 
     Expects URLs like: https://github.com/owner/repo/pull/123
@@ -34,9 +34,9 @@ def parse_github_pr_url(pr_url: str) -> tuple[str, str, int]:
 
 async def fetch_pr_metadata(pr_url: str) -> GitHubPRMetadata:
     """Fetch PR metadata using GitHub CLI."""
-    try:
-        repo, pr_number = parse_github_pr_url(pr_url)
+    repo, pr_number = parse_github_pr_url(pr_url)
 
+    try:
         result = await subprocess_manager.run_command(
             [
                 settings.github_cli_path,

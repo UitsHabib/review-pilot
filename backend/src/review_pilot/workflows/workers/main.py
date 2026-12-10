@@ -20,8 +20,6 @@ class TemporalWorker:
 
     async def setup_signal_handlers(self) -> None:
         """Setup graceful shutdown handlers."""
-        loop = asyncio.get_event_loop()
-
         def shutdown_handler(signum: int, frame):  # type: ignore
             logger.info(f"Received signal {signum}, initiating graceful shutdown...")
             asyncio.create_task(self.shutdown())
@@ -36,7 +34,8 @@ class TemporalWorker:
 
         try:
             self.client = await Client.connect(
-                f"{settings.temporal_host}:{settings.temporal_port}"
+                f"{settings.temporal_host}:{settings.temporal_port}",
+                namespace=settings.temporal_namespace,
             )
 
             self.worker = Worker(
@@ -45,7 +44,6 @@ class TemporalWorker:
                 workflows=[PRAnalysisWorkflow],
                 activities=[fetch_pr_metadata],
                 max_concurrent_activities=4,
-                namespace=settings.temporal_namespace,
             )
 
             logger.info("Starting Temporal worker...")
@@ -60,9 +58,7 @@ class TemporalWorker:
         """Gracefully shutdown the worker."""
         logger.info("Shutting down Temporal worker...")
         if self.worker:
-            await self.worker.close()
-        if self.client:
-            await self.client.aclose()
+            await self.worker.shutdown()
         self._shutdown_event.set()
 
 

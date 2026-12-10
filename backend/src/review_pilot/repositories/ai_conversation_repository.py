@@ -13,10 +13,10 @@ class AIConversationRepository(BaseRepository[AIConversation]):
         result = await self.session.execute(
             select(AIConversation).where(AIConversation.ticket_id == ticket_id)
         )
-        return result.scalars().all()
+        return list(result.scalars().all())
 
     async def get_all_by_file(self, file_id: UUID) -> list[AIConversation]:
         result = await self.session.execute(
             select(AIConversation).where(AIConversation.file_id == file_id)
         )
-        return result.scalars().all()
+        return list(result.scalars().all())

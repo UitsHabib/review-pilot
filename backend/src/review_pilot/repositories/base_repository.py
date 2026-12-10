@@ -23,7 +23,7 @@ class BaseRepository(Generic[T]):
         result = await self.session.execute(
             select(self.model).offset(skip).limit(limit)
         )
-        return result.scalars().all()
+        return list(result.scalars().all())
 
     async def update(self, id: Any, **kwargs: Any) -> T | None:
         instance = await self.get_by_id(id)

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, String, DateTime, ForeignKey, Index
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import Column, String, DateTime, ForeignKey
+from sqlalchemy import Uuid as UUID
 from review_pilot.db.base import Base
 
 
@@ -20,5 +20,3 @@ class WorkflowExecution(Base):
     status = Column(String, nullable=False)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     updated_at = Column(DateTime, nullable=False, default=datetime.utcnow)
-
-    __table_args__ = (Index("ix_workflow_executions_workflow_id", "workflow_id"),)

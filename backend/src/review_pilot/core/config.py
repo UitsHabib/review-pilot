@@ -1,3 +1,5 @@
+from typing import Any
+
 from pydantic_settings import BaseSettings
 
 
@@ -16,7 +18,7 @@ class Settings(BaseSettings):
         env_file = ".env.local"
         case_sensitive = False
 
-    def __init__(self, **data):  # type: ignore
+    def __init__(self, **data: Any) -> None:
         super().__init__(**data)
         self._validate_required_vars()
 
