@@ -1,6 +1,19 @@
+import json
+
 from review_pilot.core.config import settings
 from review_pilot.providers.ai.interfaces import BaseAgent, AnalysisResult
 from review_pilot.providers.ai.subprocess_manager import subprocess_manager
+
+
+def _extract_result(stdout: str) -> str:
+    """`claude --output-format json` wraps the reply in {"result": "..."}."""
+    try:
+        data = json.loads(stdout)
+    except ValueError:
+        return stdout
+    if isinstance(data, dict) and isinstance(data.get("result"), str):
+        return str(data["result"])
+    return stdout
 
 
 class ClaudeAIAgent(BaseAgent):
@@ -9,24 +22,26 @@ class ClaudeAIAgent(BaseAgent):
         self.cli_path = settings.claude_cli_path
 
     async def analyze(
-        self, prompt: str, context: str | None = None
+        self, prompt: str, context: str | None = None, timeout: int | None = None
     ) -> AnalysisResult:
         """Analyze code using Claude CLI."""
         combined_prompt = f"{context}\n{prompt}" if context else prompt
 
         try:
             result = await subprocess_manager.run_command(
-                [self.cli_path, "api", "messages", "create", "--prompt", combined_prompt],
-                timeout=300,
+                [self.cli_path, "-p", combined_prompt, "--output-format", "json", "--tools", ""],
+                timeout=timeout or 300,
             )
 
             if result.exit_code != 0:
                 raise RuntimeError(f"Claude CLI error: {result.stderr}")
 
             return AnalysisResult(
-                content=result.stdout,
+                content=_extract_result(result.stdout),
                 metadata={"provider": self.name},
             )
+        except TimeoutError:
+            raise
         except Exception as e:
             raise RuntimeError(f"Claude analysis failed: {str(e)}")
 

@@ -3,6 +3,7 @@ import hljs from 'highlight.js/lib/common';
 import 'highlight.js/styles/github.css';
 import { apiClient } from '../../services/api';
 import { ChangedFile, FileDiff } from '../../types/api';
+import { AnalysisBadges, AnalysisRationale } from './analysis';
 import { DiffRow, Hunk, RowKind, parseDiff, toSplitRows } from './parseDiff';
 
 interface DiffViewerProps {
@@ -195,6 +196,7 @@ export function DiffViewer({ ticketId, file }: DiffViewerProps) {
   const [mode, setMode] = useState<ViewMode>('unified');
   const [collapsed, setCollapsed] = useState(false);
   const [viewed, setViewed] = useState(false);
+  const [showRationale, setShowRationale] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const load = useCallback(() => {
@@ -255,6 +257,17 @@ export function DiffViewer({ ticketId, file }: DiffViewerProps) {
         <button type="button" onClick={copyPath} className={BUTTON} title="Copy file path">
           {copied ? 'Copied' : 'Copy path'}
         </button>
+        <AnalysisBadges file={file} />
+        {file.rationale && (
+          <button
+            type="button"
+            aria-expanded={showRationale}
+            onClick={() => setShowRationale((v) => !v)}
+            className={BUTTON}
+          >
+            {showRationale ? 'Hide' : 'Why?'}
+          </button>
+        )}
         <span className="ml-auto flex items-center gap-3">
           <span className="inline-flex" role="group" aria-label="Diff view">
             {(['unified', 'split'] as const).map((value) => (
@@ -284,6 +297,8 @@ export function DiffViewer({ ticketId, file }: DiffViewerProps) {
           </label>
         </span>
       </div>
+
+      {showRationale && <AnalysisRationale file={file} />}
 
       {!collapsed && (
         <div>

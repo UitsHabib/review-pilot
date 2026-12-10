@@ -1,9 +1,16 @@
 import useSWR from 'swr';
 import { apiClient } from '../services/api';
-import { ChangedFile, ReviewTicketDetail } from '../types/api';
+import { ChangedFile, FileSort, ReviewTicketDetail } from '../types/api';
 import { POLL_INTERVAL_MS, isIngesting } from './useReviewTickets';
 
-export function useTicketDetail(ticketId: string) {
+export function isAnalyzing(ticket: ReviewTicketDetail): boolean {
+  return (
+    ticket.ingestion_status === 'completed' &&
+    (ticket.analysis_status === 'pending' || ticket.analysis_status === 'running')
+  );
+}
+
+export function useTicketDetail(ticketId: string, sort: FileSort = 'path') {
   const ticketKey = `/review-tickets/${ticketId}`;
   const {
     data: ticket,
@@ -14,14 +21,22 @@ export function useTicketDetail(ticketId: string) {
     revalidateOnFocus: false,
     dedupingInterval: 1000,
     refreshInterval: (latest) =>
-      latest && isIngesting(latest.ingestion_status) ? POLL_INTERVAL_MS : 0,
+      latest && (isIngesting(latest.ingestion_status) || isAnalyzing(latest))
+        ? POLL_INTERVAL_MS
+        : 0,
   });
 
-  // The ingestion status is part of the key so files reload once ingestion completes.
+  // Status and sort are part of the key so files reload when ingestion or analysis
+  // finishes and when the sort changes; they also refresh while analysis is running.
+  const analyzing = ticket ? isAnalyzing(ticket) : false;
   const { data: files } = useSWR<ChangedFile[]>(
-    ticket ? [`${ticketKey}/files`, ticket.ingestion_status] : null,
-    () => apiClient.getTicketFiles(ticketId),
-    { revalidateOnFocus: false }
+    ticket ? [`${ticketKey}/files`, ticket.ingestion_status, ticket.analysis_status, sort] : null,
+    () => apiClient.getTicketFiles(ticketId, sort),
+    {
+      revalidateOnFocus: false,
+      keepPreviousData: true,
+      refreshInterval: analyzing ? POLL_INTERVAL_MS : 0,
+    }
   );
 
   return { ticket, files: files ?? [], error, isLoading, mutate };

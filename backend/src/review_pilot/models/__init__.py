@@ -1,4 +1,5 @@
 from review_pilot.models.review_ticket import (
+    AnalysisStatus,
     IngestionStatus,
     ReviewTicket,
     ReviewTicketStatus,
@@ -6,15 +7,20 @@ from review_pilot.models.review_ticket import (
 )
 from review_pilot.models.file_review import (
     ChangeType,
+    FileAnalysisStatus,
     FileReview,
     FileReviewStatus,
     FileImportance,
 )
 from review_pilot.models.ai_conversation import AIConversation
 from review_pilot.models.pr_commit import PRCommit
+from review_pilot.models.analysis_log import AnalysisLog
 from review_pilot.models.workflow_execution import WorkflowExecution
 
 __all__ = [
+    "AnalysisLog",
+    "AnalysisStatus",
+    "FileAnalysisStatus",
     "IngestionStatus",
     "ReviewTicket",
     "ReviewTicketStatus",

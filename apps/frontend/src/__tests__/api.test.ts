@@ -103,11 +103,16 @@ describe('API Client', () => {
     await apiClient.getTicketFiles('t1');
     await apiClient.getFileDiff('t1', 'f1');
     await apiClient.refreshTicket('t1');
+    await apiClient.getTicketFiles('t1', 'risk');
+    await apiClient.analyzeTicket('t1', true);
 
     const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
-    expect(calls[0][0]).toMatch(/\/review-tickets\/t1\/files$/);
+    expect(calls[0][0]).toMatch(/\/review-tickets\/t1\/files\?sort=path$/);
     expect(calls[1][0]).toMatch(/\/review-tickets\/t1\/files\/f1\/diff$/);
     expect(calls[2][0]).toMatch(/\/review-tickets\/t1\/refresh$/);
     expect(calls[2][1].method).toBe('POST');
+    expect(calls[3][0]).toMatch(/\/review-tickets\/t1\/files\?sort=risk$/);
+    expect(calls[4][0]).toMatch(/\/review-tickets\/t1\/analyze$/);
+    expect(calls[4][1].body).toBe(JSON.stringify({ failed_only: true, provider: 'claude' }));
   });
 });

@@ -21,6 +21,11 @@ EXPECTED_COLUMNS = {
         "head_sha",
         "ingestion_status",
         "ingestion_error",
+        "analysis_status",
+        "analysis_error",
+        "analysis_workflow_id",
+        "analysis_summary",
+        "analysis_areas",
     },
     "file_reviews": {
         "id",
@@ -36,7 +41,11 @@ EXPECTED_COLUMNS = {
         "previous_path",
         "diff",
         "diff_truncated",
+        "rationale",
+        "analysis_status",
+        "analysis_error",
     },
+    "analysis_logs": {"id", "ticket_id", "message", "created_at"},
     "pr_commits": {"id", "ticket_id", "sha", "message", "author"},
     "ai_conversations": {"id", "ticket_id", "file_id", "created_at", "updated_at"},
     "workflow_executions": {

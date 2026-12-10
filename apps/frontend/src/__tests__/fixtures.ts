@@ -19,12 +19,16 @@ export function makeTicket(overrides: Partial<ReviewTicket> = {}): ReviewTicket 
     head_sha: null,
     ingestion_status: 'completed',
     ingestion_error: null,
+    analysis_status: 'not_started',
+    analysis_error: null,
+    analysis_summary: null,
+    analysis_areas: null,
     ...overrides,
   };
 }
 
 export function makeDetail(overrides: Partial<ReviewTicketDetail> = {}): ReviewTicketDetail {
-  return { ...makeTicket(), commits: [], files_count: 0, ...overrides };
+  return { ...makeTicket(), commits: [], files_count: 0, analysis_total: 0, analysis_done: 0, ...overrides };
 }
 
 export function makeFile(overrides: Partial<ChangedFile> = {}): ChangedFile {
@@ -41,6 +45,9 @@ export function makeFile(overrides: Partial<ChangedFile> = {}): ChangedFile {
     deletions: 1,
     previous_path: null,
     diff_truncated: false,
+    rationale: null,
+    analysis_status: 'pending',
+    analysis_error: null,
     ...overrides,
   };
 }

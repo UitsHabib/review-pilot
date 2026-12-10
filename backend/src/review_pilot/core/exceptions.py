@@ -21,6 +21,16 @@ class IngestionErrorCode(str, Enum):
     LEGACY = "legacy"
 
 
+class AnalysisErrorCode(str, Enum):
+    MALFORMED_OUTPUT = "malformed_output"
+    TIMEOUT = "timeout"
+    CLI_ERROR = "cli_error"
+    SUMMARY_FAILED = "summary_failed"
+    START_FAILED = "start_failed"
+    UNKNOWN = "unknown"
+    LEGACY = "legacy"
+
+
 NON_RETRYABLE_INGESTION_CODES = [
     IngestionErrorCode.NOT_FOUND.value,
     IngestionErrorCode.AUTH.value,

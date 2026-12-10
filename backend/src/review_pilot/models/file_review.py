@@ -32,6 +32,13 @@ class FileImportance(str, Enum):
     LOW = "low"
 
 
+class FileAnalysisStatus(str, Enum):
+    PENDING = "pending"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    SKIPPED = "skipped"
+
+
 class ChangeType(str, Enum):
     ADDED = "added"
     MODIFIED = "modified"
@@ -80,6 +87,14 @@ class FileReview(Base):
     deletions: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     previous_path: Mapped[str | None] = mapped_column(String, nullable=True)
     diff: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
+    analysis_status: Mapped[FileAnalysisStatus] = mapped_column(
+        SQLEnum(FileAnalysisStatus, values_callable=_enum_values),
+        nullable=False,
+        default=FileAnalysisStatus.PENDING,
+        server_default=FileAnalysisStatus.PENDING.value,
+    )
+    analysis_error: Mapped[str | None] = mapped_column(String, nullable=True)
     diff_truncated: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )

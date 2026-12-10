@@ -21,9 +21,27 @@ export interface ReviewTicket {
   head_sha: string | null;
   ingestion_status: IngestionStatus;
   ingestion_error: string | null;
+  analysis_status: AnalysisStatus;
+  analysis_error: string | null;
+  analysis_summary: string | null;
+  analysis_areas: string[] | null;
 }
 
 export type IngestionStatus = 'pending' | 'running' | 'completed' | 'failed';
+
+export type AnalysisStatus = 'not_started' | 'pending' | 'running' | 'completed' | 'partial' | 'failed';
+
+export type FileAnalysisStatus = 'pending' | 'completed' | 'failed' | 'skipped';
+
+export type AnalysisProvider = 'claude' | 'copilot';
+
+export interface AnalysisLogLine {
+  id: number;
+  message: string;
+  created_at: string;
+}
+
+export type FileSort = 'path' | 'risk' | 'importance';
 
 export interface PRCommit {
   id: string;
@@ -35,6 +53,8 @@ export interface PRCommit {
 export interface ReviewTicketDetail extends ReviewTicket {
   commits: PRCommit[];
   files_count: number;
+  analysis_total: number;
+  analysis_done: number;
 }
 
 export interface ReviewTicketCreate {
@@ -60,6 +80,9 @@ export interface ChangedFile extends FileReview {
   deletions: number;
   previous_path: string | null;
   diff_truncated: boolean;
+  rationale: string | null;
+  analysis_status: FileAnalysisStatus;
+  analysis_error: string | null;
 }
 
 export interface FileDiff {

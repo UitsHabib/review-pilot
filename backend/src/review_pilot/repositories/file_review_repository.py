@@ -3,7 +3,7 @@ from typing import Any
 from uuid import UUID
 from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from review_pilot.models import FileReview
+from review_pilot.models import FileImportance, FileReview
 from review_pilot.repositories.base_repository import BaseRepository
 
 _UPDATABLE_FIELDS = (
@@ -15,18 +15,33 @@ _UPDATABLE_FIELDS = (
     "diff_truncated",
 )
 
+_IMPORTANCE_RANK = {
+    FileImportance.CRITICAL: 0,
+    FileImportance.HIGH: 1,
+    FileImportance.MEDIUM: 2,
+    FileImportance.LOW: 3,
+}
+
 
 class FileReviewRepository(BaseRepository[FileReview]):
     def __init__(self, session: AsyncSession) -> None:
         super().__init__(FileReview, session)
 
-    async def get_all_by_ticket(self, ticket_id: UUID) -> list[FileReview]:
+    async def get_all_by_ticket(
+        self, ticket_id: UUID, sort: str = "path"
+    ) -> list[FileReview]:
+        """Files of a ticket ordered by `sort`: path, risk (high first) or importance."""
         result = await self.session.execute(
             select(FileReview)
             .where(FileReview.ticket_id == ticket_id)
             .order_by(FileReview.file_path)
         )
-        return list(result.scalars().all())
+        files = list(result.scalars().all())
+        if sort == "risk":
+            files.sort(key=lambda f: -f.risk_score)
+        elif sort == "importance":
+            files.sort(key=lambda f: (_IMPORTANCE_RANK[f.importance], -f.risk_score))
+        return files
 
     async def get_by_ticket_and_path(
         self, ticket_id: UUID, file_path: str

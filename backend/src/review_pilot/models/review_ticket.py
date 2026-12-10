@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from enum import Enum
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy import String, Integer, DateTime, Text, Enum as SQLEnum
+from sqlalchemy import JSON, String, Integer, DateTime, Text, Enum as SQLEnum
 from sqlalchemy import Uuid as UUID
 from review_pilot.db.base import Base
 
@@ -26,6 +26,15 @@ class IngestionStatus(str, Enum):
     PENDING = "pending"
     RUNNING = "running"
     COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class AnalysisStatus(str, Enum):
+    NOT_STARTED = "not_started"
+    PENDING = "pending"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    PARTIAL = "partial"
     FAILED = "failed"
 
 
@@ -64,6 +73,16 @@ class ReviewTicket(Base):
         server_default=IngestionStatus.PENDING.value,
     )
     ingestion_error: Mapped[str | None] = mapped_column(String, nullable=True)
+    analysis_status: Mapped[AnalysisStatus] = mapped_column(
+        SQLEnum(AnalysisStatus, values_callable=_enum_values),
+        nullable=False,
+        default=AnalysisStatus.NOT_STARTED,
+        server_default=AnalysisStatus.NOT_STARTED.value,
+    )
+    analysis_error: Mapped[str | None] = mapped_column(String, nullable=True)
+    analysis_workflow_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    analysis_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    analysis_areas: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

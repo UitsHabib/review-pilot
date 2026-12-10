@@ -11,7 +11,7 @@ class AnalysisResult:
 class BaseAgent(ABC):
     @abstractmethod
     async def analyze(
-        self, prompt: str, context: str | None = None
+        self, prompt: str, context: str | None = None, timeout: int | None = None
     ) -> AnalysisResult:
         """Analyze code and return structured result."""
         pass

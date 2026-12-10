@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
@@ -5,13 +6,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from review_pilot.core.exceptions import IngestionErrorCode
 from review_pilot.db.session import get_db
-from review_pilot.models import FileReview, IngestionStatus, ReviewTicket, ReviewTicketStatus
+from review_pilot.models import (
+    AnalysisLog,
+    AnalysisStatus,
+    FileAnalysisStatus,
+    FileReview,
+    IngestionStatus,
+    ReviewTicket,
+    ReviewTicketStatus,
+)
 from review_pilot.repositories import (
     FileReviewRepository,
     PRCommitRepository,
     ReviewTicketRepository,
 )
 from review_pilot.schemas import (
+    AnalysisLogLine,
+    AnalyzeRequest,
     FileDiffResponse,
     FileReviewResponse,
     PRCommitResponse,
@@ -19,6 +30,7 @@ from review_pilot.schemas import (
     ReviewTicketDetailResponse,
     ReviewTicketResponse,
 )
+from review_pilot.services.analysis import is_analysis_active, start_analysis
 from review_pilot.services.ingestion import (
     is_ingestion_stale,
     mark_ingestion_failed,
@@ -98,6 +110,53 @@ async def refresh_review_ticket(
     return ReviewTicketResponse.model_validate(ticket)
 
 
+@router.post("/{ticket_id}/analyze", response_model=ReviewTicketResponse, status_code=202)
+async def analyze_review_ticket(
+    ticket_id: UUID,
+    request: AnalyzeRequest | None = None,
+    db: AsyncSession = Depends(get_db),
+) -> ReviewTicketResponse:
+    """Re-run AI analysis for the whole ticket, or only for files that failed."""
+    ticket = await _get_ticket_or_404(db, ticket_id)
+    if ticket.ingestion_status != IngestionStatus.COMPLETED:
+        raise HTTPException(status_code=409, detail="Ingestion has not completed")
+
+    if await is_analysis_active(ticket):
+        raise HTTPException(status_code=409, detail="Analysis is already running")
+    if ticket.analysis_status in (AnalysisStatus.PENDING, AnalysisStatus.RUNNING):
+        ticket.analysis_status = AnalysisStatus.FAILED
+        await db.commit()
+
+    if not await ReviewTicketRepository(db).try_begin_analysis(ticket_id):
+        raise HTTPException(status_code=409, detail="Analysis is already running")
+
+    await db.refresh(ticket)
+    await start_analysis(
+        ticket,
+        db,
+        failed_only=bool(request and request.failed_only),
+        provider=request.provider if request else "claude",
+    )
+    return ReviewTicketResponse.model_validate(ticket)
+
+
+@router.get("/{ticket_id}/analysis-log", response_model=list[AnalysisLogLine])
+async def get_analysis_log(
+    ticket_id: UUID,
+    after: int = 0,
+    db: AsyncSession = Depends(get_db),
+) -> list[AnalysisLogLine]:
+    """Live output of the latest analysis run; pass the last seen id as `after` to poll."""
+    await _get_ticket_or_404(db, ticket_id)
+    result = await db.execute(
+        select(AnalysisLog)
+        .where(AnalysisLog.ticket_id == ticket_id, AnalysisLog.id > after)
+        .order_by(AnalysisLog.id)
+        .limit(500)
+    )
+    return [AnalysisLogLine.model_validate(row) for row in result.scalars().all()]
+
+
 @router.get("/{ticket_id}", response_model=ReviewTicketDetailResponse)
 async def get_review_ticket(
     ticket_id: UUID,
@@ -109,22 +168,33 @@ async def get_review_ticket(
     files_count = await db.scalar(
         select(func.count()).select_from(FileReview).where(FileReview.ticket_id == ticket_id)
     )
+    analysis_done = await db.scalar(
+        select(func.count())
+        .select_from(FileReview)
+        .where(
+            FileReview.ticket_id == ticket_id,
+            FileReview.analysis_status != FileAnalysisStatus.PENDING,
+        )
+    )
     base = ReviewTicketResponse.model_validate(ticket)
     return ReviewTicketDetailResponse(
         **base.model_dump(),
         commits=[PRCommitResponse.model_validate(c) for c in commits],
         files_count=files_count or 0,
+        analysis_total=files_count or 0,
+        analysis_done=analysis_done or 0,
     )
 
 
 @router.get("/{ticket_id}/files", response_model=list[FileReviewResponse])
 async def list_ticket_files(
     ticket_id: UUID,
+    sort: Literal["path", "risk", "importance"] = "path",
     db: AsyncSession = Depends(get_db),
 ) -> list[FileReviewResponse]:
-    """List the files changed in a PR, ordered by path."""
+    """List the files changed in a PR, sorted by path (default), risk or importance."""
     await _get_ticket_or_404(db, ticket_id)
-    files = await FileReviewRepository(db).get_all_by_ticket(ticket_id)
+    files = await FileReviewRepository(db).get_all_by_ticket(ticket_id, sort=sort)
     return [FileReviewResponse.model_validate(f) for f in files]
 
 

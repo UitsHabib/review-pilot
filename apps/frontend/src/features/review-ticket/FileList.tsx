@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { ChangedFile, ChangeType } from '../../types/api';
+import { ChangedFile, ChangeType, FileSort } from '../../types/api';
+import { AnalysisBadges } from './analysis';
 
 const STATUS_MARK: Record<ChangeType, { symbol: string; style: string; label: string }> = {
   added: { symbol: '+', style: 'text-[#1a7f37]', label: 'added' },
@@ -12,6 +13,7 @@ interface FileListProps {
   files: ChangedFile[];
   selectedId: string | null;
   onSelect: (file: ChangedFile) => void;
+  sort?: FileSort;
 }
 
 interface TreeNode {
@@ -69,11 +71,13 @@ function FileRow({
   depth,
   selected,
   onSelect,
+  flat = false,
 }: {
   file: ChangedFile;
   depth: number;
   selected: boolean;
   onSelect: (file: ChangedFile) => void;
+  flat?: boolean;
 }) {
   const mark = STATUS_MARK[file.change_type];
   return (
@@ -90,7 +94,12 @@ function FileRow({
         <span className={`w-4 text-center shrink-0 ${mark.style}`} role="img" aria-label={mark.label}>
           {mark.symbol}
         </span>
-        <span className="truncate font-mono text-slate-900">{baseName(file.file_path)}</span>
+        <span className="truncate font-mono text-slate-900">
+          {flat ? file.file_path : baseName(file.file_path)}
+        </span>
+        <span className="ml-auto">
+          <AnalysisBadges file={file} />
+        </span>
       </button>
     </li>
   );
@@ -136,7 +145,7 @@ function TreeLevel(props: LevelProps) {
   );
 }
 
-export function FileList({ files, selectedId, onSelect }: FileListProps) {
+export function FileList({ files, selectedId, onSelect, sort = 'path' }: FileListProps) {
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
@@ -170,6 +179,19 @@ export function FileList({ files, selectedId, onSelect }: FileListProps) {
       />
       {visible.length === 0 ? (
         <p className="text-sm text-slate-600">No matching files.</p>
+      ) : sort !== 'path' ? (
+        <ul aria-label={`Files sorted by ${sort}`}>
+          {visible.map((file) => (
+            <FileRow
+              key={file.id}
+              file={file}
+              depth={0}
+              flat
+              selected={file.id === selectedId}
+              onSelect={onSelect}
+            />
+          ))}
+        </ul>
       ) : (
         <TreeLevel
           node={tree}

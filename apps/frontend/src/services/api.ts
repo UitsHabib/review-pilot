@@ -1,6 +1,9 @@
 import {
+  AnalysisLogLine,
+  AnalysisProvider,
   ChangedFile,
   FileDiff,
+  FileSort,
   HealthCheckResponse,
   ReviewTicket,
   ReviewTicketCreate,
@@ -74,8 +77,23 @@ class APIClient {
     return this.request<ReviewTicketDetail>(`/review-tickets/${id}`);
   }
 
-  async getTicketFiles(id: string): Promise<ChangedFile[]> {
-    return this.request<ChangedFile[]>(`/review-tickets/${id}/files`);
+  async getTicketFiles(id: string, sort: FileSort = 'path'): Promise<ChangedFile[]> {
+    return this.request<ChangedFile[]>(`/review-tickets/${id}/files?sort=${sort}`);
+  }
+
+  async getAnalysisLog(id: string, after = 0): Promise<AnalysisLogLine[]> {
+    return this.request<AnalysisLogLine[]>(`/review-tickets/${id}/analysis-log?after=${after}`);
+  }
+
+  async analyzeTicket(
+    id: string,
+    failedOnly = false,
+    provider: AnalysisProvider = 'claude'
+  ): Promise<ReviewTicket> {
+    return this.request<ReviewTicket>(`/review-tickets/${id}/analyze`, {
+      method: 'POST',
+      body: JSON.stringify({ failed_only: failedOnly, provider }),
+    });
   }
 
   async getFileDiff(ticketId: string, fileId: string): Promise<FileDiff> {

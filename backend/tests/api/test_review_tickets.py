@@ -11,7 +11,11 @@ from fastapi import FastAPI
 from sqlalchemy import select
 
 from review_pilot.models import (
+    AnalysisLog,
+    AnalysisStatus,
     ChangeType,
+    FileAnalysisStatus,
+    FileImportance,
     FileReview,
     IngestionStatus,
     PRCommit,
@@ -25,8 +29,12 @@ PR_URL = "https://github.com/owner/repo/pull/123"
 
 @pytest.fixture
 def temporal() -> Iterator[MagicMock]:
-    with patch("review_pilot.services.ingestion.temporal_client") as mock:
+    with (
+        patch("review_pilot.services.ingestion.temporal_client") as mock,
+        patch("review_pilot.services.analysis.temporal_client", mock),
+    ):
         mock.start_pr_analysis_workflow = AsyncMock(return_value="wf")
+        mock.start_file_analysis_workflow = AsyncMock(return_value="wf")
         mock.is_workflow_running = AsyncMock(return_value=True)
         yield mock
 
@@ -284,3 +292,156 @@ async def test_try_begin_ingestion_is_atomic_claim(
     await async_db_session.commit()
 
     assert await repo.try_begin_ingestion(ticket_id) is False
+
+
+async def _ready_ticket(api: httpx.AsyncClient, db: Any, **fields: Any) -> UUID:
+    ticket = await _create(api)
+    ticket_id = UUID(ticket["id"])
+    row = await db.get(ReviewTicket, ticket_id)
+    row.ingestion_status = IngestionStatus.COMPLETED
+    for key, value in fields.items():
+        setattr(row, key, value)
+    await db.commit()
+    return ticket_id
+
+
+async def test_files_sort_by_risk_and_importance(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+) -> None:
+    ticket_id = await _ready_ticket(api, async_db_session)
+    async_db_session.add_all(
+        [
+            FileReview(ticket_id=ticket_id, file_path="a.py", risk_score=0.2,
+                       importance=FileImportance.LOW),
+            FileReview(ticket_id=ticket_id, file_path="b.py", risk_score=0.9,
+                       importance=FileImportance.HIGH),
+            FileReview(ticket_id=ticket_id, file_path="c.py", risk_score=0.5,
+                       importance=FileImportance.CRITICAL, rationale="Auth.",
+                       analysis_status=FileAnalysisStatus.COMPLETED),
+        ]
+    )
+    await async_db_session.commit()
+
+    def paths(files: list[dict[str, Any]]) -> list[str]:
+        return [f["file_path"] for f in files]
+
+    base = f"/review-tickets/{ticket_id}/files"
+    assert paths((await api.get(base)).json()) == ["a.py", "b.py", "c.py"]
+    assert paths((await api.get(base, params={"sort": "risk"})).json()) == ["b.py", "c.py", "a.py"]
+    by_importance = (await api.get(base, params={"sort": "importance"})).json()
+    assert paths(by_importance) == ["c.py", "b.py", "a.py"]
+    assert by_importance[0]["rationale"] == "Auth."
+    assert by_importance[0]["analysis_status"] == "completed"
+    assert (await api.get(base, params={"sort": "bogus"})).status_code == 422
+
+
+async def test_ticket_detail_includes_summary_and_progress(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+) -> None:
+    ticket_id = await _ready_ticket(
+        api,
+        async_db_session,
+        analysis_status=AnalysisStatus.RUNNING,
+        analysis_summary="Adds billing.",
+        analysis_areas=["Billing"],
+    )
+    async_db_session.add_all(
+        [
+            FileReview(ticket_id=ticket_id, file_path="a.py",
+                       analysis_status=FileAnalysisStatus.COMPLETED),
+            FileReview(ticket_id=ticket_id, file_path="b.py"),
+        ]
+    )
+    await async_db_session.commit()
+
+    data = (await api.get(f"/review-tickets/{ticket_id}")).json()
+    assert data["analysis_status"] == "running"
+    assert data["analysis_summary"] == "Adds billing."
+    assert data["analysis_areas"] == ["Billing"]
+    assert (data["analysis_done"], data["analysis_total"]) == (1, 2)
+
+
+async def test_analyze_starts_workflow_for_failed_files_only(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+) -> None:
+    ticket_id = await _ready_ticket(
+        api, async_db_session,
+        analysis_status=AnalysisStatus.PARTIAL, analysis_error="malformed_output",
+    )
+    response = await api.post(f"/review-tickets/{ticket_id}/analyze", json={"failed_only": True})
+    assert response.status_code == 202
+    assert response.json()["analysis_status"] == "pending"
+    assert response.json()["analysis_error"] is None
+    args = temporal.start_file_analysis_workflow.await_args
+    assert args.args[0] == str(ticket_id) and args.kwargs["failed_only"] is True
+
+    # No body means a full re-run.
+    row = await async_db_session.get(ReviewTicket, ticket_id)
+    row.analysis_status = AnalysisStatus.COMPLETED
+    await async_db_session.commit()
+    assert (await api.post(f"/review-tickets/{ticket_id}/analyze")).status_code == 202
+    assert temporal.start_file_analysis_workflow.await_args.kwargs["failed_only"] is False
+
+
+async def test_analyze_conflicts_and_guards(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+) -> None:
+    assert (await api.post(f"/review-tickets/{uuid4()}/analyze")).status_code == 404
+
+    not_ingested = await _create(api, url="https://github.com/owner/repo/pull/7")
+    assert (await api.post(f"/review-tickets/{not_ingested['id']}/analyze")).status_code == 409
+
+    ticket_id = await _ready_ticket(
+        api, async_db_session,
+        analysis_status=AnalysisStatus.RUNNING, analysis_workflow_id="wf-live",
+    )
+    assert (await api.post(f"/review-tickets/{ticket_id}/analyze")).status_code == 409
+    temporal.start_file_analysis_workflow.assert_not_awaited()
+
+    temporal.is_workflow_running.return_value = False
+    assert (await api.post(f"/review-tickets/{ticket_id}/analyze")).status_code == 202
+
+
+async def test_analyze_start_failure_is_recorded(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+) -> None:
+    ticket_id = await _ready_ticket(api, async_db_session, analysis_status=AnalysisStatus.FAILED)
+    temporal.start_file_analysis_workflow.side_effect = RuntimeError("down")
+    response = await api.post(f"/review-tickets/{ticket_id}/analyze")
+    assert response.status_code == 202
+    assert response.json()["analysis_status"] == "failed"
+    assert response.json()["analysis_error"] == "start_failed"
+
+
+async def test_new_ticket_has_analysis_not_started(
+    api: httpx.AsyncClient, temporal: MagicMock
+) -> None:
+    ticket = await _create(api)
+    assert ticket["analysis_status"] == "not_started"
+    temporal.start_file_analysis_workflow.assert_not_awaited()
+
+
+async def test_analysis_log_is_incremental(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+) -> None:
+    ticket_id = await _ready_ticket(api, async_db_session)
+    async_db_session.add_all(
+        [AnalysisLog(ticket_id=ticket_id, message="one"), AnalysisLog(ticket_id=ticket_id, message="two")]
+    )
+    await async_db_session.commit()
+
+    url = f"/review-tickets/{ticket_id}/analysis-log"
+    lines = (await api.get(url)).json()
+    assert [line["message"] for line in lines] == ["one", "two"]
+    newer = (await api.get(url, params={"after": lines[0]["id"]})).json()
+    assert [line["message"] for line in newer] == ["two"]
+    assert (await api.get(f"/review-tickets/{uuid4()}/analysis-log")).status_code == 404
+
+
+async def test_analyze_runs_from_not_started(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+) -> None:
+    ticket_id = await _ready_ticket(api, async_db_session)
+    response = await api.post(f"/review-tickets/{ticket_id}/analyze")
+    assert response.status_code == 202
+    assert response.json()["analysis_status"] == "pending"

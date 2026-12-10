@@ -2,9 +2,14 @@ import uuid
 from datetime import timedelta
 from temporalio.client import Client, WorkflowExecutionStatus
 from review_pilot.core.config import settings
-from review_pilot.workflows.definitions import PRAnalysisInput, PRAnalysisWorkflow
+from review_pilot.workflows.definitions import (
+    FileAnalysisInput,
+    FileAnalysisWorkflow,
+    PRAnalysisInput,
+    PRAnalysisWorkflow,
+)
 
-WORKFLOW_EXECUTION_TIMEOUT = timedelta(minutes=10)
+WORKFLOW_EXECUTION_TIMEOUT = timedelta(hours=2)
 
 
 class TemporalClient:
@@ -42,6 +47,20 @@ class TemporalClient:
         await client.start_workflow(
             PRAnalysisWorkflow.run,
             PRAnalysisInput(ticket_id=ticket_id, pr_url=pr_url),
+            id=workflow_id,
+            task_queue="default",
+            execution_timeout=WORKFLOW_EXECUTION_TIMEOUT,
+        )
+        return workflow_id
+
+    async def start_file_analysis_workflow(
+        self, ticket_id: str, workflow_id: str, failed_only: bool = False, provider: str = "claude"
+    ) -> str:
+        """Start (re-)analysis of an ingested ticket; returns the workflow ID."""
+        client = await self._ensure_connected()
+        await client.start_workflow(
+            FileAnalysisWorkflow.run,
+            FileAnalysisInput(ticket_id=ticket_id, failed_only=failed_only, provider=provider),
             id=workflow_id,
             task_queue="default",
             execution_timeout=WORKFLOW_EXECUTION_TIMEOUT,

@@ -1,7 +1,7 @@
 from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from review_pilot.models import IngestionStatus, ReviewTicket
+from review_pilot.models import AnalysisStatus, IngestionStatus, ReviewTicket
 from review_pilot.repositories.base_repository import BaseRepository
 
 
@@ -30,6 +30,22 @@ class ReviewTicketRepository(BaseRepository[ReviewTicket]):
                 ReviewTicket.ingestion_status != IngestionStatus.RUNNING,
             )
             .values(ingestion_status=IngestionStatus.PENDING, ingestion_error=None)
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.commit()
+        return bool(result.rowcount)
+
+    async def try_begin_analysis(self, ticket_id: UUID) -> bool:
+        """Atomically claim the ticket for analysis unless a run is pending or running."""
+        result = await self.session.execute(
+            update(ReviewTicket)
+            .where(
+                ReviewTicket.id == ticket_id,
+                ReviewTicket.analysis_status.not_in(
+                    [AnalysisStatus.PENDING, AnalysisStatus.RUNNING]
+                ),
+            )
+            .values(analysis_status=AnalysisStatus.PENDING, analysis_error=None)
             .execution_options(synchronize_session=False)
         )
         await self.session.commit()

@@ -6,7 +6,7 @@ class PydanticAIAgent(BaseAgent):
         self.name = "pydantic-ai"
 
     async def analyze(
-        self, prompt: str, context: str | None = None
+        self, prompt: str, context: str | None = None, timeout: int | None = None
     ) -> AnalysisResult:
         """Analyze code using Pydantic AI framework."""
         # Placeholder: will be implemented with Pydantic AI SDK

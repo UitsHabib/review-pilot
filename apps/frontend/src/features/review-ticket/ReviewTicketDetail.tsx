@@ -1,10 +1,19 @@
 import { useState } from 'react';
+import { useAnalysisLog } from '../../hooks/useAnalysisLog';
 import { useTicketDetail } from '../../hooks/useTicketDetail';
 import { apiClient } from '../../services/api';
-import { ChangedFile } from '../../types/api';
+import { AnalysisProvider, ChangedFile, FileSort } from '../../types/api';
 import { CommitList } from './CommitList';
 import { LazyDiff } from './LazyDiff';
 import { FileList } from './FileList';
+import {
+  analysisErrorMessage,
+  AnalysisSummary,
+  AnalysisTerminal,
+  analysisProgressLabel,
+  hasAnalysisResults,
+  isAnalysisActive,
+} from './analysis';
 import { ingestionErrorMessage, ingestionLabel } from './ingestion';
 
 interface ReviewTicketDetailProps {
@@ -12,6 +21,12 @@ interface ReviewTicketDetailProps {
 }
 
 type TabId = 'description' | 'commits' | 'files';
+
+const SORT_OPTIONS: { value: FileSort; label: string }[] = [
+  { value: 'path', label: 'Path' },
+  { value: 'risk', label: 'Risk' },
+  { value: 'importance', label: 'Importance' },
+];
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'description', label: 'Description' },
@@ -29,7 +44,11 @@ function Count({ value }: { value: number }) {
 
 export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
   const [tab, setTab] = useState<TabId>('description');
-  const { ticket, files, error, isLoading, mutate } = useTicketDetail(ticketId);
+  const [sort, setSort] = useState<FileSort>('path');
+  const { ticket, files, error, isLoading, mutate } = useTicketDetail(
+    ticketId,
+    sort
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const handleSelect = (file: ChangedFile) => {
@@ -50,6 +69,24 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
     }
   };
 
+  const analyzingNow = ticket ? isAnalysisActive(ticket) : false;
+  const hasRun = ticket ? ticket.analysis_status !== 'not_started' : false;
+  const logLines = useAnalysisLog(ticketId, analyzingNow, hasRun);
+  const [showOutput, setShowOutput] = useState(false);
+  const [provider, setProvider] = useState<AnalysisProvider>('claude');
+
+  const handleAnalyze = async (failedOnly: boolean) => {
+    setRetryError(null);
+    try {
+      await apiClient.analyzeTicket(ticketId, failedOnly, provider);
+      await mutate();
+    } catch (err) {
+      setRetryError(
+        err instanceof Error ? err.message : 'Failed to start analysis'
+      );
+    }
+  };
+
   if (isLoading && !ticket) {
     return (
       <div className="text-center py-8 text-slate-600">Loading ticket...</div>
@@ -67,6 +104,15 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
   const ingesting =
     ticket.ingestion_status === 'pending' ||
     ticket.ingestion_status === 'running';
+
+  const analyzing = isAnalysisActive(ticket);
+  const analysisReady = hasAnalysisResults(ticket);
+  const canAnalyze = ticket.ingestion_status === 'completed' && !analyzing;
+  const effectiveSort: FileSort = analysisReady ? sort : 'path';
+  const analysisProblem =
+    ticket.ingestion_status === 'completed' &&
+    (ticket.analysis_status === 'failed' ||
+      ticket.analysis_status === 'partial');
 
   return (
     <div className="bg-white rounded-lg shadow p-6 space-y-6">
@@ -98,6 +144,32 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
             Retry
           </button>
         </div>
+      )}
+      {analysisProblem && (
+        <div
+          role="alert"
+          className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 flex items-center justify-between gap-4"
+        >
+          <span>
+            {ticket.analysis_status === 'partial'
+              ? `Analysis finished with problems. ${analysisErrorMessage(ticket.analysis_error)}`
+              : analysisErrorMessage(ticket.analysis_error)}
+          </span>
+          <button
+            type="button"
+            onClick={() => handleAnalyze(ticket.analysis_status === 'partial')}
+            className="px-4 py-1 bg-red-700 text-white rounded hover:bg-red-800 shrink-0"
+          >
+            {ticket.analysis_status === 'partial'
+              ? 'Retry failed files'
+              : 'Retry analysis'}
+          </button>
+        </div>
+      )}
+      {analyzing && (
+        <p role="status" className="text-sm text-slate-600">
+          {analysisProgressLabel(ticket.analysis_done, ticket.analysis_total)}…
+        </p>
       )}
       {retryError && <p className="text-sm text-red-700">{retryError}</p>}
       {ingesting && (
@@ -192,6 +264,75 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
             )}
           </div>
 
+          {ticket.ingestion_status === 'completed' && (
+            <div className="border-t pt-4 space-y-3">
+              <div className="flex items-center justify-between gap-4">
+                <h3 className="text-lg font-semibold text-slate-900">
+                  AI analysis
+                </h3>
+                {canAnalyze && (
+                  <div className="flex items-center gap-2">
+                    <select
+                      aria-label="AI provider"
+                      value={provider}
+                      onChange={(e) =>
+                        setProvider(e.target.value as AnalysisProvider)
+                      }
+                      className="text-sm border border-slate-300 rounded px-2 py-1"
+                    >
+                      <option value="claude">Claude</option>
+                      <option value="copilot">Copilot</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => handleAnalyze(false)}
+                      className="px-3 py-1 text-sm bg-slate-900 text-white rounded hover:bg-slate-700"
+                    >
+                      {ticket.analysis_status === 'not_started'
+                        ? 'Run AI analysis'
+                        : 'Re-run analysis'}
+                    </button>
+                  </div>
+                )}
+              </div>
+              {ticket.analysis_status === 'not_started' && (
+                <p className="text-sm text-slate-600">
+                  Optional. Claude or Copilot summarises the change and rates each
+                  file&apos;s risk and importance so you know where to look
+                  first.
+                </p>
+              )}
+              {ticket.analysis_summary && (
+                <AnalysisSummary
+                  summary={ticket.analysis_summary}
+                  areas={ticket.analysis_areas}
+                />
+              )}
+              {analyzing && !ticket.analysis_summary && (
+                <p className="text-sm text-slate-600">
+                  Summarising the change…
+                </p>
+              )}
+              {(analyzing || (hasRun && logLines.length > 0)) && (
+                <div className="space-y-2">
+                  {!analyzing && (
+                    <button
+                      type="button"
+                      aria-expanded={showOutput}
+                      onClick={() => setShowOutput((v) => !v)}
+                      className="text-sm underline text-blue-700"
+                    >
+                      {showOutput ? 'Hide output' : 'Show output'}
+                    </button>
+                  )}
+                  {(analyzing || showOutput) && (
+                    <AnalysisTerminal lines={logLines} running={analyzing} />
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="border-t pt-4">
             <h3 className="text-lg font-semibold text-slate-900 mb-2">
               Description
@@ -214,13 +355,44 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
       )}
 
       {tab === 'files' && (
-        <div role="tabpanel" aria-labelledby="tab-files">
+        <div role="tabpanel" aria-labelledby="tab-files" className="space-y-3">
+          {analysisReady ? (
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              Sort by
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as FileSort)}
+                className="border border-slate-300 rounded px-2 py-1 text-sm"
+              >
+                {SORT_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            canAnalyze &&
+            ticket.analysis_status === 'not_started' && (
+              <p className="text-sm text-slate-600">
+                Want files ranked by risk and importance?{' '}
+                <button
+                  type="button"
+                  onClick={() => handleAnalyze(false)}
+                  className="underline text-blue-700"
+                >
+                  Run AI analysis
+                </button>
+              </p>
+            )
+          )}
           <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] items-start">
             <aside className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] overflow-y-auto">
               <FileList
                 files={files}
                 selectedId={selectedId}
                 onSelect={handleSelect}
+                sort={effectiveSort}
               />
             </aside>
             <div className="space-y-4 min-w-0">

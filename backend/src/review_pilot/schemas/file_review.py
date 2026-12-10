@@ -16,6 +16,9 @@ class FileReviewResponse(BaseModel):
     deletions: int
     previous_path: str | None
     diff_truncated: bool
+    rationale: str | None
+    analysis_status: str
+    analysis_error: str | None
 
     class Config:
         from_attributes = True

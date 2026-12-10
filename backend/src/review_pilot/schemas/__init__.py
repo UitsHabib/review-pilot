@@ -1,5 +1,7 @@
 from review_pilot.schemas.health import HealthCheckResponse
 from review_pilot.schemas.review_ticket import (
+    AnalysisLogLine,
+    AnalyzeRequest,
     ReviewTicketCreate,
     ReviewTicketDetailResponse,
     ReviewTicketResponse,
@@ -10,6 +12,8 @@ from review_pilot.schemas.ai_conversation import AIConversationResponse
 from review_pilot.schemas.workflow_execution import WorkflowExecutionResponse
 
 __all__ = [
+    "AnalysisLogLine",
+    "AnalyzeRequest",
     "HealthCheckResponse",
     "ReviewTicketCreate",
     "ReviewTicketResponse",

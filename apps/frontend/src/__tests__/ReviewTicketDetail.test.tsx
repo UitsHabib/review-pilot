@@ -11,6 +11,8 @@ vi.mock('../services/api', () => ({
     getTicketFiles: vi.fn(),
     getFileDiff: vi.fn(),
     refreshTicket: vi.fn(),
+    analyzeTicket: vi.fn(),
+    getAnalysisLog: vi.fn(),
   },
 }));
 
@@ -80,5 +82,136 @@ describe('ReviewTicketDetail', () => {
     renderDetail();
 
     await screen.findByText('Fetching PR…');
+  });
+
+  describe('AI analysis', () => {
+    it('shows the summary, areas and progress while analysing', async () => {
+      api.getReviewTicket.mockResolvedValue(
+        makeDetail({
+          analysis_status: 'running',
+          analysis_total: 48,
+          analysis_done: 12,
+          analysis_summary: 'Adds billing.',
+          analysis_areas: ['Billing'],
+        })
+      );
+      renderDetail();
+
+      await screen.findByText('Analysing 12 of 48 files…');
+      expect(screen.getByText('Adds billing.')).toBeDefined();
+      expect(screen.getByText('Billing')).toBeDefined();
+    });
+
+    it('offers opt-in analysis and hides sorting until it has run', async () => {
+      api.getReviewTicket.mockResolvedValue(makeDetail());
+      api.analyzeTicket.mockResolvedValue(makeDetail({ analysis_status: 'pending' }));
+      renderDetail();
+
+      await screen.findByText('Add feature');
+      expect(screen.queryByLabelText('Sort by')).toBeNull();
+      fireEvent.change(await screen.findByLabelText('AI provider'), {
+        target: { value: 'copilot' },
+      });
+      fireEvent.click(await screen.findByRole('button', { name: 'Run AI analysis' }));
+      await waitFor(() => expect(api.analyzeTicket).toHaveBeenCalledWith('t1', false, 'copilot'));
+    });
+
+    it('streams the analysis output into a terminal while running', async () => {
+      api.getReviewTicket.mockResolvedValue(makeDetail({ analysis_status: 'running' }));
+      api.getAnalysisLog.mockResolvedValue([
+        { id: 1, message: '$ claude: analysing src/auth.py', created_at: '2024-01-01T00:00:00Z' },
+      ]);
+      renderDetail();
+
+      const terminal = await screen.findByRole('log', { name: 'AI analysis output' });
+      await waitFor(() => expect(terminal.textContent).toContain('$ claude: analysing src/auth.py'));
+    });
+
+    it('shows a loading state for the summary until it arrives', async () => {
+      api.getReviewTicket.mockResolvedValue(
+        makeDetail({ analysis_status: 'pending', analysis_total: 3 })
+      );
+      renderDetail();
+
+      await screen.findByText('Summarising the change…');
+    });
+
+    it('shows a failed analysis with a full retry', async () => {
+      api.getReviewTicket.mockResolvedValue(
+        makeDetail({ analysis_status: 'failed', analysis_error: 'cli_error' })
+      );
+      api.analyzeTicket.mockResolvedValue(makeDetail());
+      renderDetail();
+
+      await screen.findByText(/AI CLI failed/);
+      fireEvent.click(screen.getByText('Retry analysis'));
+      await waitFor(() => expect(api.analyzeTicket).toHaveBeenCalledWith('t1', false, 'claude'));
+    });
+
+    it('retries only failed files after a partial analysis', async () => {
+      api.getReviewTicket.mockResolvedValue(
+        makeDetail({ analysis_status: 'partial', analysis_error: 'malformed_output' })
+      );
+      api.analyzeTicket.mockResolvedValue(makeDetail());
+      renderDetail();
+
+      await screen.findByText(/finished with problems/);
+      fireEvent.click(screen.getByText('Retry failed files'));
+      await waitFor(() => expect(api.analyzeTicket).toHaveBeenCalledWith('t1', true, 'claude'));
+    });
+
+    it('does not show analysis state while ingestion has not completed', async () => {
+      api.getReviewTicket.mockResolvedValue(
+        makeDetail({ ingestion_status: 'running', analysis_status: 'pending' })
+      );
+      renderDetail();
+
+      await screen.findByText('Importing…');
+      expect(screen.queryByText(/Analysing/)).toBeNull();
+    });
+
+    it('renders badges, a collapsed rationale, and re-fetches when the sort changes', async () => {
+      api.getReviewTicket.mockResolvedValue(makeDetail({ files_count: 2, analysis_status: 'completed' }));
+      api.getTicketFiles.mockResolvedValue([
+        makeFile({
+          id: 'f1',
+          file_path: 'src/auth.py',
+          importance: 'critical',
+          risk_score: 0.9,
+          analysis_status: 'completed',
+          rationale: 'Changes token validation.',
+        }),
+        makeFile({
+          id: 'f2',
+          file_path: 'poetry.lock',
+          analysis_status: 'skipped',
+          importance: 'low',
+        }),
+      ]);
+      api.getFileDiff.mockResolvedValue({
+        file_id: 'f1',
+        file_path: 'src/auth.py',
+        diff: '+x',
+        diff_truncated: false,
+      });
+      renderDetail();
+
+      await screen.findByText('Add feature');
+      fireEvent.click(screen.getByRole('tab', { name: /Files changed/ }));
+
+      await waitFor(() =>
+        expect(screen.getAllByLabelText('Importance: critical').length).toBeGreaterThan(0)
+      );
+      expect(screen.getAllByLabelText('Risk: 90%').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Skipped').length).toBeGreaterThan(0);
+      expect(screen.queryByText('Changes token validation.')).toBeNull();
+
+      fireEvent.click(screen.getAllByText('Why?')[0]);
+      expect(screen.getByText('Changes token validation.')).toBeDefined();
+
+      fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'risk' } });
+      await waitFor(() => expect(api.getTicketFiles).toHaveBeenCalledWith('t1', 'risk'));
+      expect(await screen.findByLabelText('Files sorted by risk')).toBeDefined();
+    });
   });
 });

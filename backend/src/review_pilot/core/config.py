@@ -13,9 +13,14 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     github_cli_path: str = "gh"
     claude_cli_path: str = "claude"
+    copilot_cli_path: str = "copilot"
     max_diff_bytes: int = 204800
     ingestion_stale_after_seconds: int = 900
     gh_timeout_seconds: int = 120
+    analysis_batch_size: int = 10
+    analysis_concurrency: int = 4
+    analysis_timeout_seconds: int = 120
+    analysis_max_diff_bytes: int = 30000
 
     class Config:
         env_file = ".env.local"

@@ -6,9 +6,14 @@ from temporalio.worker import Worker
 
 from review_pilot.core.config import settings
 from review_pilot.core.logging import setup_logging
-from review_pilot.workflows.definitions import PRAnalysisWorkflow
+from review_pilot.workflows.definitions import FileAnalysisWorkflow, PRAnalysisWorkflow
 from review_pilot.workflows.sandbox import create_workflow_runner
 from review_pilot.workflows.activities import (
+    analyze_file_batch,
+    analyze_pr_summary,
+    finalize_analysis,
+    mark_analysis_failed,
+    prepare_analysis,
     fetch_pr_metadata,
     persist_files,
     persist_metadata,
@@ -47,8 +52,18 @@ class TemporalWorker:
             self.worker = Worker(
                 self.client,
                 task_queue="default",
-                workflows=[PRAnalysisWorkflow],
-                activities=[fetch_pr_metadata, persist_metadata, persist_files, update_status],
+                workflows=[PRAnalysisWorkflow, FileAnalysisWorkflow],
+                activities=[
+                    fetch_pr_metadata,
+                    persist_metadata,
+                    persist_files,
+                    update_status,
+                    prepare_analysis,
+                    analyze_pr_summary,
+                    analyze_file_batch,
+                    finalize_analysis,
+                    mark_analysis_failed,
+                ],
                 workflow_runner=create_workflow_runner(),
                 max_concurrent_activities=4,
             )
