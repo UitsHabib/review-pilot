@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     analysis_concurrency: int = 4
     analysis_timeout_seconds: int = 120
     analysis_max_diff_bytes: int = 30000
+    understanding_max_files: int = 30
+    understanding_max_changed_lines: int = 10000
+    understanding_timeout_seconds: int = 300
+    understanding_group_size: int = 6
+    worktree_root: str = "~/.review-pilot/worktrees"
 
     class Config:
         env_file = ".env.local"

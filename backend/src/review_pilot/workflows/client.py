@@ -7,6 +7,8 @@ from review_pilot.workflows.definitions import (
     FileAnalysisWorkflow,
     PRAnalysisInput,
     PRAnalysisWorkflow,
+    UnderstandingInput,
+    UnderstandingWorkflow,
 )
 
 WORKFLOW_EXECUTION_TIMEOUT = timedelta(hours=2)
@@ -61,6 +63,32 @@ class TemporalClient:
         await client.start_workflow(
             FileAnalysisWorkflow.run,
             FileAnalysisInput(ticket_id=ticket_id, failed_only=failed_only, provider=provider),
+            id=workflow_id,
+            task_queue="default",
+            execution_timeout=WORKFLOW_EXECUTION_TIMEOUT,
+        )
+        return workflow_id
+
+    async def start_understanding_workflow(
+        self,
+        ticket_id: str,
+        workflow_id: str,
+        provider: str = "claude",
+        local_path: str | None = None,
+        remote: str | None = None,
+        recheck: bool = False,
+    ) -> str:
+        """Start PR understanding for an ingested ticket; returns the workflow ID."""
+        client = await self._ensure_connected()
+        await client.start_workflow(
+            UnderstandingWorkflow.run,
+            UnderstandingInput(
+                ticket_id=ticket_id,
+                provider=provider,
+                local_path=local_path,
+                remote=remote,
+                recheck=recheck,
+            ),
             id=workflow_id,
             task_queue="default",
             execution_timeout=WORKFLOW_EXECUTION_TIMEOUT,

@@ -26,6 +26,7 @@ class AnalysisErrorCode(str, Enum):
     TIMEOUT = "timeout"
     CLI_ERROR = "cli_error"
     SUMMARY_FAILED = "summary_failed"
+    WORKTREE_FAILED = "worktree_failed"
     START_FAILED = "start_failed"
     UNKNOWN = "unknown"
     LEGACY = "legacy"

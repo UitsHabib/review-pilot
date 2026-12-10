@@ -8,8 +8,16 @@ from review_pilot.workflows.definitions.pr_analysis import (
     PRAnalysisWorkflow,
     PRAnalysisResult,
 )
+from review_pilot.workflows.definitions.understanding import (
+    UnderstandingInput,
+    UnderstandingResult,
+    UnderstandingWorkflow,
+)
 
 __all__ = [
+    "UnderstandingInput",
+    "UnderstandingResult",
+    "UnderstandingWorkflow",
     "FileAnalysisInput",
     "FileAnalysisResult",
     "FileAnalysisWorkflow",

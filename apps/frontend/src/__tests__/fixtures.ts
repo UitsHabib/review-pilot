@@ -23,6 +23,10 @@ export function makeTicket(overrides: Partial<ReviewTicket> = {}): ReviewTicket 
     analysis_error: null,
     analysis_summary: null,
     analysis_areas: null,
+    understanding_status: 'not_started',
+    understanding_error: null,
+    understanding_brief: null,
+    saved_local_path: null,
     ...overrides,
   };
 }
@@ -48,6 +52,8 @@ export function makeFile(overrides: Partial<ChangedFile> = {}): ChangedFile {
     rationale: null,
     analysis_status: 'pending',
     analysis_error: null,
+    role: null,
+    contribution: null,
     ...overrides,
   };
 }

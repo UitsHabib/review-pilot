@@ -14,9 +14,29 @@ from review_pilot.workflows.activities.analysis import (
     mark_analysis_failed,
     prepare_analysis,
 )
+from review_pilot.workflows.activities.understanding import (
+    GroupResult,
+    UnderstandingPlan,
+    finalize_understanding,
+    mark_understanding_failed,
+    plan_review_path,
+    prepare_understanding,
+    understand_coverage,
+    understand_files,
+    understand_intent,
+)
 from review_pilot.workflows.activities.persistence import persist_metadata, update_status
 
 __all__ = [
+    "GroupResult",
+    "UnderstandingPlan",
+    "finalize_understanding",
+    "mark_understanding_failed",
+    "plan_review_path",
+    "prepare_understanding",
+    "understand_coverage",
+    "understand_files",
+    "understand_intent",
     "AnalysisPlan",
     "BatchResult",
     "analyze_file_batch",

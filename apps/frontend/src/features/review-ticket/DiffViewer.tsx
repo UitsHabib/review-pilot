@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import hljs from 'highlight.js/lib/common';
 import 'highlight.js/styles/github.css';
 import { apiClient } from '../../services/api';
@@ -6,9 +6,25 @@ import { ChangedFile, FileDiff } from '../../types/api';
 import { AnalysisBadges, AnalysisRationale } from './analysis';
 import { DiffRow, Hunk, RowKind, parseDiff, toSplitRows } from './parseDiff';
 
+export interface DiffFocus {
+  startLine: number;
+  endLine: number;
+  // Changes on every request so focusing the same range again re-triggers the scroll.
+  token: number;
+}
+
 interface DiffViewerProps {
   ticketId: string;
   file: ChangedFile;
+  focus?: DiffFocus | null;
+}
+
+type LineRange = { start: number; end: number } | null;
+
+const HIGHLIGHT = 'outline outline-2 -outline-offset-2 outline-amber-400 !bg-amber-100';
+
+function highlightClass(line: number | null, range: LineRange): string {
+  return range && line !== null && line >= range.start && line <= range.end ? HIGHLIGHT : '';
 }
 
 type ViewMode = 'unified' | 'split';
@@ -62,7 +78,15 @@ function CodeCell({ row, language }: { row: DiffRow; language: string }) {
   );
 }
 
-function UnifiedTable({ hunks, language }: { hunks: Hunk[]; language: string }) {
+function UnifiedTable({
+  hunks,
+  language,
+  highlightRange,
+}: {
+  hunks: Hunk[];
+  language: string;
+  highlightRange: LineRange;
+}) {
   return (
     <table className="w-full border-collapse text-xs font-mono">
       <tbody>
@@ -77,7 +101,11 @@ function UnifiedTable({ hunks, language }: { hunks: Hunk[]; language: string }) 
               </tr>
             )}
             {hunk.rows.map((row, i) => (
-              <tr key={i} className={`diff-line ${ROW_STYLES[row.kind].row}`}>
+              <tr
+                key={i}
+                data-new-line={row.newLine ?? undefined}
+                className={`diff-line ${ROW_STYLES[row.kind].row} ${highlightClass(row.newLine, highlightRange)}`}
+              >
                 <td className={`${GUTTER} ${ROW_STYLES[row.kind].gutter}`}>{row.oldLine ?? ''}</td>
                 <td className={`${GUTTER} ${ROW_STYLES[row.kind].gutter}`}>{row.newLine ?? ''}</td>
                 <td className="px-2 whitespace-pre">
@@ -121,7 +149,15 @@ function SplitHalf({
   );
 }
 
-function SplitTable({ hunks, language }: { hunks: Hunk[]; language: string }) {
+function SplitTable({
+  hunks,
+  language,
+  highlightRange,
+}: {
+  hunks: Hunk[];
+  language: string;
+  highlightRange: LineRange;
+}) {
   return (
     <table className="w-full table-fixed border-collapse text-xs font-mono">
       <tbody>
@@ -136,7 +172,11 @@ function SplitTable({ hunks, language }: { hunks: Hunk[]; language: string }) {
               </tr>
             )}
             {toSplitRows(hunk.rows).map((pair, i) => (
-              <tr key={i} className="diff-line">
+              <tr
+                key={i}
+                data-new-line={pair.right?.newLine ?? undefined}
+                className={`diff-line ${highlightClass(pair.right?.newLine ?? null, highlightRange)}`}
+              >
                 <SplitHalf row={pair.left} side="left" language={language} />
                 <SplitHalf row={pair.right} side="right" language={language} />
               </tr>
@@ -152,19 +192,21 @@ export function DiffLines({
   diff,
   path,
   mode = 'unified',
+  highlightRange = null,
 }: {
   diff: string;
   path: string;
   mode?: ViewMode;
+  highlightRange?: LineRange;
 }) {
   const language = languageFor(path);
   const hunks = useMemo(() => parseDiff(diff), [diff]);
   return (
     <div className="overflow-x-auto">
       {mode === 'split' ? (
-        <SplitTable hunks={hunks} language={language} />
+        <SplitTable hunks={hunks} language={language} highlightRange={highlightRange} />
       ) : (
-        <UnifiedTable hunks={hunks} language={language} />
+        <UnifiedTable hunks={hunks} language={language} highlightRange={highlightRange} />
       )}
     </div>
   );
@@ -189,7 +231,7 @@ function StatSquares({ additions, deletions }: { additions: number; deletions: n
 
 const BUTTON = 'px-2 py-0.5 text-xs border border-slate-300 rounded bg-[#f6f8fa] hover:bg-slate-100';
 
-export function DiffViewer({ ticketId, file }: DiffViewerProps) {
+export function DiffViewer({ ticketId, file, focus = null }: DiffViewerProps) {
   const [diff, setDiff] = useState<FileDiff | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -198,6 +240,8 @@ export function DiffViewer({ ticketId, file }: DiffViewerProps) {
   const [viewed, setViewed] = useState(false);
   const [showRationale, setShowRationale] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [highlightRange, setHighlightRange] = useState<LineRange>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
     let cancelled = false;
@@ -226,6 +270,24 @@ export function DiffViewer({ ticketId, file }: DiffViewerProps) {
     setCollapsed(false);
     setViewed(false);
   }, [file.id]);
+
+  useEffect(() => {
+    if (focus) setCollapsed(false);
+  }, [focus]);
+
+  useEffect(() => {
+    if (!focus || !diff || diff.diff === null || collapsed) return;
+    const range = { start: focus.startLine, end: focus.endLine };
+    const rows = bodyRef.current?.querySelectorAll<HTMLElement>('[data-new-line]');
+    const target = Array.from(rows ?? []).find((row) => {
+      const line = Number(row.dataset.newLine);
+      return line >= range.start && line <= range.end;
+    });
+    target?.scrollIntoView?.({ block: 'center' });
+    setHighlightRange(range);
+    const timer = setTimeout(() => setHighlightRange(null), 2500);
+    return () => clearTimeout(timer);
+  }, [focus, diff, collapsed]);
 
   const copyPath = () => {
     void navigator.clipboard?.writeText(file.file_path).then(() => {
@@ -258,7 +320,7 @@ export function DiffViewer({ ticketId, file }: DiffViewerProps) {
           {copied ? 'Copied' : 'Copy path'}
         </button>
         <AnalysisBadges file={file} />
-        {file.rationale && (
+        {(file.rationale || file.role || file.contribution) && (
           <button
             type="button"
             aria-expanded={showRationale}
@@ -301,7 +363,7 @@ export function DiffViewer({ ticketId, file }: DiffViewerProps) {
       {showRationale && <AnalysisRationale file={file} />}
 
       {!collapsed && (
-        <div>
+        <div ref={bodyRef}>
           {loading && <p className="p-3 text-sm text-slate-600">Loading diff...</p>}
 
           {error && (
@@ -324,7 +386,7 @@ export function DiffViewer({ ticketId, file }: DiffViewerProps) {
                   This diff was truncated because it is too large.
                 </p>
               )}
-              <DiffLines diff={diff.diff} path={file.file_path} mode={mode} />
+              <DiffLines diff={diff.diff} path={file.file_path} mode={mode} highlightRange={highlightRange} />
             </>
           )}
         </div>

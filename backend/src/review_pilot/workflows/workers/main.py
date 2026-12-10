@@ -6,7 +6,11 @@ from temporalio.worker import Worker
 
 from review_pilot.core.config import settings
 from review_pilot.core.logging import setup_logging
-from review_pilot.workflows.definitions import FileAnalysisWorkflow, PRAnalysisWorkflow
+from review_pilot.workflows.definitions import (
+    FileAnalysisWorkflow,
+    PRAnalysisWorkflow,
+    UnderstandingWorkflow,
+)
 from review_pilot.workflows.sandbox import create_workflow_runner
 from review_pilot.workflows.activities import (
     analyze_file_batch,
@@ -18,6 +22,13 @@ from review_pilot.workflows.activities import (
     persist_files,
     persist_metadata,
     update_status,
+    finalize_understanding,
+    mark_understanding_failed,
+    plan_review_path,
+    prepare_understanding,
+    understand_coverage,
+    understand_files,
+    understand_intent,
 )
 
 logger = logging.getLogger(__name__)
@@ -49,10 +60,23 @@ class TemporalWorker:
                 namespace=settings.temporal_namespace,
             )
 
+            try:
+                from sqlalchemy import select
+
+                from review_pilot.analysis.worktree import sweep_worktrees
+                from review_pilot.db.session import AsyncSessionLocal
+                from review_pilot.models import RepositorySetting
+
+                async with AsyncSessionLocal() as session:
+                    paths = list((await session.execute(select(RepositorySetting.local_path))).scalars())
+                await sweep_worktrees(paths)
+            except Exception:
+                logger.warning("Worktree sweep failed", exc_info=True)
+
             self.worker = Worker(
                 self.client,
                 task_queue="default",
-                workflows=[PRAnalysisWorkflow, FileAnalysisWorkflow],
+                workflows=[PRAnalysisWorkflow, FileAnalysisWorkflow, UnderstandingWorkflow],
                 activities=[
                     fetch_pr_metadata,
                     persist_metadata,
@@ -63,6 +87,13 @@ class TemporalWorker:
                     analyze_file_batch,
                     finalize_analysis,
                     mark_analysis_failed,
+                    prepare_understanding,
+                    understand_intent,
+                    understand_files,
+                    understand_coverage,
+                    plan_review_path,
+                    finalize_understanding,
+                    mark_understanding_failed,
                 ],
                 workflow_runner=create_workflow_runner(),
                 max_concurrent_activities=4,

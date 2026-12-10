@@ -7,26 +7,45 @@ import {
   HealthCheckResponse,
   ReviewTicket,
   ReviewTicketCreate,
+  ExpectationInput,
+  ReviewStep,
   ReviewTicketDetail,
+  UnderstandRequest,
 } from '../types/api';
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000';
 const REQUEST_TIMEOUT = 30000;
 
-async function errorMessage(response: Response): Promise<string> {
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+    public detail: unknown = undefined
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
   const fallback = `HTTP ${response.status}: ${response.statusText}`;
+  let message = fallback;
+  let detail: unknown;
   try {
     const body = await response.json();
-    const detail = body?.detail;
-    if (typeof detail === 'string') return detail;
-    if (Array.isArray(detail)) {
+    detail = body?.detail;
+    if (typeof detail === 'string') {
+      message = detail;
+    } else if (Array.isArray(detail)) {
       const messages = detail.map((d) => d?.msg).filter(Boolean);
-      if (messages.length > 0) return messages.join('; ');
+      if (messages.length > 0) message = messages.join('; ');
+    } else if (detail && typeof detail === 'object' && typeof (detail as { message?: unknown }).message === 'string') {
+      message = (detail as { message: string }).message;
     }
   } catch {
     // Non-JSON error body: use the generic message.
   }
-  return fallback;
+  return new ApiError(message, response.status, detail);
 }
 
 class APIClient {
@@ -49,7 +68,7 @@ class APIClient {
       });
 
       if (!response.ok) {
-        throw new Error(await errorMessage(response));
+        throw await toApiError(response);
       }
 
       return await response.json() as T;
@@ -93,6 +112,31 @@ class APIClient {
     return this.request<ReviewTicket>(`/review-tickets/${id}/analyze`, {
       method: 'POST',
       body: JSON.stringify({ failed_only: failedOnly, provider }),
+    });
+  }
+
+  async understandTicket(id: string, request: UnderstandRequest): Promise<ReviewTicket> {
+    return this.request<ReviewTicket>(`/review-tickets/${id}/understand`, {
+      method: 'POST',
+      body: JSON.stringify(request),
+    });
+  }
+
+  async saveExpectations(id: string, expectations: ExpectationInput[]): Promise<ReviewTicket> {
+    return this.request<ReviewTicket>(`/review-tickets/${id}/expectations`, {
+      method: 'PUT',
+      body: JSON.stringify({ expectations }),
+    });
+  }
+
+  async getReviewPath(id: string): Promise<ReviewStep[]> {
+    return this.request<ReviewStep[]>(`/review-tickets/${id}/review-path`);
+  }
+
+  async updateReviewStep(id: string, stepId: string, done: boolean): Promise<ReviewStep> {
+    return this.request<ReviewStep>(`/review-tickets/${id}/review-path/${stepId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ done }),
     });
   }
 

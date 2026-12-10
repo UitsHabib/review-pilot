@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 from enum import Enum
+from typing import Any
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy import JSON, String, Integer, DateTime, Text, Enum as SQLEnum
 from sqlalchemy import Uuid as UUID
@@ -83,6 +84,15 @@ class ReviewTicket(Base):
     analysis_workflow_id: Mapped[str | None] = mapped_column(String, nullable=True)
     analysis_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     analysis_areas: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    understanding_status: Mapped[AnalysisStatus] = mapped_column(
+        SQLEnum(AnalysisStatus, values_callable=_enum_values),
+        nullable=False,
+        default=AnalysisStatus.NOT_STARTED,
+        server_default=AnalysisStatus.NOT_STARTED.value,
+    )
+    understanding_error: Mapped[str | None] = mapped_column(String, nullable=True)
+    understanding_workflow_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    understanding_brief: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

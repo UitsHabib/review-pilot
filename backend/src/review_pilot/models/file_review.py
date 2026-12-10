@@ -88,6 +88,8 @@ class FileReview(Base):
     previous_path: Mapped[str | None] = mapped_column(String, nullable=True)
     diff: Mapped[str | None] = mapped_column(Text, nullable=True)
     rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
+    role: Mapped[str | None] = mapped_column(Text, nullable=True)
+    contribution: Mapped[str | None] = mapped_column(Text, nullable=True)
     analysis_status: Mapped[FileAnalysisStatus] = mapped_column(
         SQLEnum(FileAnalysisStatus, values_callable=_enum_values),
         nullable=False,

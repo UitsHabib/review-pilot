@@ -17,6 +17,8 @@ class FileReviewResponse(BaseModel):
     previous_path: str | None
     diff_truncated: bool
     rationale: str | None
+    role: str | None = None
+    contribution: str | None = None
     analysis_status: str
     analysis_error: str | None
 

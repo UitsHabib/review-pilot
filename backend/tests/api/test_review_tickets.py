@@ -32,9 +32,11 @@ def temporal() -> Iterator[MagicMock]:
     with (
         patch("review_pilot.services.ingestion.temporal_client") as mock,
         patch("review_pilot.services.analysis.temporal_client", mock),
+        patch("review_pilot.services.understanding.temporal_client", mock),
     ):
         mock.start_pr_analysis_workflow = AsyncMock(return_value="wf")
         mock.start_file_analysis_workflow = AsyncMock(return_value="wf")
+        mock.start_understanding_workflow = AsyncMock(return_value="wf")
         mock.is_workflow_running = AsyncMock(return_value=True)
         yield mock
 
@@ -445,3 +447,93 @@ async def test_analyze_runs_from_not_started(
     response = await api.post(f"/review-tickets/{ticket_id}/analyze")
     assert response.status_code == 202
     assert response.json()["analysis_status"] == "pending"
+
+
+async def test_understand_over_limit_requires_confirmation(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+) -> None:
+    temporal.start_understanding_workflow = AsyncMock(return_value="wf")
+    ticket_id = await _ready_ticket(api, async_db_session)
+    async_db_session.add(
+        FileReview(ticket_id=ticket_id, file_path="a.py", diff="@@ -1 +1 @@\n+x", additions=20000)
+    )
+    await async_db_session.commit()
+
+    response = await api.post(f"/review-tickets/{ticket_id}/understand", json={"provider": "claude"})
+    assert response.status_code == 409
+    detail = response.json()["detail"]
+    assert detail["code"] == "over_limit" and detail["changed_lines"] == 20000
+    temporal.start_understanding_workflow.assert_not_awaited()
+
+    response = await api.post(
+        f"/review-tickets/{ticket_id}/understand", json={"provider": "copilot", "confirmed": True}
+    )
+    assert response.status_code == 202
+    assert response.json()["understanding_status"] == "pending"
+    assert temporal.start_understanding_workflow.await_args.kwargs["provider"] == "copilot"
+
+
+async def test_understand_rejects_invalid_path_and_recheck_without_brief(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+) -> None:
+    temporal.start_understanding_workflow = AsyncMock(return_value="wf")
+    ticket_id = await _ready_ticket(api, async_db_session)
+
+    response = await api.post(
+        f"/review-tickets/{ticket_id}/understand", json={"local_path": "/definitely/not/here"}
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "invalid_path"
+
+    response = await api.post(f"/review-tickets/{ticket_id}/understand", json={"recheck": True})
+    assert response.status_code == 409
+    temporal.start_understanding_workflow.assert_not_awaited()
+
+
+async def test_edit_expectations_resets_only_changed_items(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+) -> None:
+    keep = {"id": "e1", "text": "Keeps", "status": "met", "evidence": [], "note": "ok", "edited": False}
+    change = {"id": "e2", "text": "Old", "status": "missing", "evidence": [], "note": "", "edited": False}
+    ticket_id = await _ready_ticket(
+        api,
+        async_db_session,
+        understanding_brief={"why": "w", "expectations": [keep, change], "gaps": [], "assumptions": []},
+    )
+    response = await api.put(
+        f"/review-tickets/{ticket_id}/expectations",
+        json={
+            "expectations": [
+                {"id": "e1", "text": "Keeps"},
+                {"id": "e2", "text": "New wording"},
+                {"text": "Brand new"},
+            ]
+        },
+    )
+    assert response.status_code == 200
+    items = response.json()["understanding_brief"]["expectations"]
+    assert items[0]["status"] == "met" and not items[0]["edited"]
+    assert items[1]["status"] == "unchecked" and items[1]["edited"] and items[1]["id"] != "e2"
+    assert items[2]["status"] == "unchecked" and items[2]["text"] == "Brand new"
+
+
+async def test_review_path_listing_and_ticking(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+) -> None:
+    from review_pilot.models import ReviewStep
+
+    ticket_id = await _ready_ticket(api, async_db_session)
+    file = FileReview(ticket_id=ticket_id, file_path="a.py", diff="@@")
+    step = ReviewStep(
+        ticket_id=ticket_id, position=1, title="Start", reason="r", file_path="a.py",
+        ranges=[{"start_line": 1, "end_line": 5}], note="n",
+    )
+    async_db_session.add_all([file, step])
+    await async_db_session.commit()
+
+    steps = (await api.get(f"/review-tickets/{ticket_id}/review-path")).json()
+    assert steps[0]["file_id"] == str(file.id) and steps[0]["ranges"] == [{"start_line": 1, "end_line": 5}]
+    patched = await api.patch(
+        f"/review-tickets/{ticket_id}/review-path/{steps[0]['id']}", json={"done": True}
+    )
+    assert patched.status_code == 200 and patched.json()["done"] is True

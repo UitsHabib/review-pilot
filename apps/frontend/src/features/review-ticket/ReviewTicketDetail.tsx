@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useAnalysisLog } from '../../hooks/useAnalysisLog';
 import { useTicketDetail } from '../../hooks/useTicketDetail';
 import { apiClient } from '../../services/api';
-import { AnalysisProvider, ChangedFile, FileSort } from '../../types/api';
+import { AnalysisProvider, ChangedFile, Evidence, FileSort, ReviewStep } from '../../types/api';
 import { CommitList } from './CommitList';
+import { DiffFocus } from './DiffViewer';
 import { LazyDiff } from './LazyDiff';
 import { FileList } from './FileList';
 import {
@@ -14,13 +15,19 @@ import {
   hasAnalysisResults,
   isAnalysisActive,
 } from './analysis';
+import {
+  hasUnderstandingResults,
+  isUnderstandingActive,
+  ReviewPathPanel,
+  UnderstandingSection,
+} from './understanding';
 import { ingestionErrorMessage, ingestionLabel } from './ingestion';
 
 interface ReviewTicketDetailProps {
   ticketId: string;
 }
 
-type TabId = 'description' | 'commits' | 'files';
+type TabId = 'description' | 'understanding' | 'commits' | 'files';
 
 const SORT_OPTIONS: { value: FileSort; label: string }[] = [
   { value: 'path', label: 'Path' },
@@ -30,6 +37,7 @@ const SORT_OPTIONS: { value: FileSort; label: string }[] = [
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'description', label: 'Description' },
+  { id: 'understanding', label: 'Understanding' },
   { id: 'commits', label: 'Commits' },
   { id: 'files', label: 'Files changed' },
 ];
@@ -50,12 +58,37 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
     sort
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [focus, setFocus] = useState<(DiffFocus & { fileId: string }) | null>(null);
 
   const handleSelect = (file: ChangedFile) => {
     setSelectedId(file.id);
     document
       .getElementById(`file-${file.id}`)
       ?.scrollIntoView?.({ block: 'start' });
+  };
+  const openInDiff = (file: ChangedFile, startLine?: number, endLine?: number | null) => {
+    setTab('files');
+    setSelectedId(file.id);
+    if (startLine !== undefined) {
+      setFocus({
+        fileId: file.id,
+        startLine,
+        endLine: endLine ?? startLine,
+        token: Date.now(),
+      });
+    }
+    setTimeout(() => {
+      document.getElementById(`file-${file.id}`)?.scrollIntoView?.({ block: 'start' });
+    }, 0);
+  };
+  const handleSelectStep = (step: ReviewStep, file: ChangedFile | undefined) => {
+    if (!file) return;
+    const range = step.ranges[0];
+    openInDiff(file, range?.start_line, range?.end_line);
+  };
+  const handleOpenEvidence = (evidence: Evidence) => {
+    const file = files.find((f) => f.file_path === evidence.file_path);
+    if (file) openInDiff(file, evidence.start_line, evidence.end_line);
   };
   const [retryError, setRetryError] = useState<string | null>(null);
 
@@ -71,7 +104,13 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
 
   const analyzingNow = ticket ? isAnalysisActive(ticket) : false;
   const hasRun = ticket ? ticket.analysis_status !== 'not_started' : false;
-  const logLines = useAnalysisLog(ticketId, analyzingNow, hasRun);
+  const understandingNow = ticket ? isUnderstandingActive(ticket) : false;
+  const hasUnderstandingRun = ticket ? ticket.understanding_status !== 'not_started' : false;
+  const logLines = useAnalysisLog(
+    ticketId,
+    analyzingNow || understandingNow,
+    hasRun || hasUnderstandingRun
+  );
   const [showOutput, setShowOutput] = useState(false);
   const [provider, setProvider] = useState<AnalysisProvider>('claude');
 
@@ -107,6 +146,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
 
   const analyzing = isAnalysisActive(ticket);
   const analysisReady = hasAnalysisResults(ticket);
+  const understandingReady = hasUnderstandingResults(ticket);
   const canAnalyze = ticket.ingestion_status === 'completed' && !analyzing;
   const effectiveSort: FileSort = analysisReady ? sort : 'path';
   const analysisProblem =
@@ -268,7 +308,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
             <div className="border-t pt-4 space-y-3">
               <div className="flex items-center justify-between gap-4">
                 <h3 className="text-lg font-semibold text-slate-900">
-                  AI analysis
+                  Risk &amp; importance analysis
                 </h3>
                 {canAnalyze && (
                   <div className="flex items-center gap-2">
@@ -313,7 +353,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
                   Summarising the change…
                 </p>
               )}
-              {(analyzing || (hasRun && logLines.length > 0)) && (
+              {(analyzing || (hasRun && !hasUnderstandingRun && logLines.length > 0)) && (
                 <div className="space-y-2">
                   {!analyzing && (
                     <button
@@ -345,6 +385,23 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
               <p className="text-sm text-slate-600">No description provided.</p>
             )}
           </div>
+        </div>
+      )}
+
+      {tab === 'understanding' && (
+        <div role="tabpanel" aria-labelledby="tab-understanding">
+          {ticket.ingestion_status === 'completed' ? (
+            <UnderstandingSection
+              ticket={ticket}
+              lines={understandingNow || hasUnderstandingRun ? logLines : []}
+              files={files}
+              onChanged={mutate}
+              onOpenEvidence={handleOpenEvidence}
+              onSelectStep={handleSelectStep}
+            />
+          ) : (
+            <p className="text-sm text-slate-600">Available once the PR has been imported.</p>
+          )}
         </div>
       )}
 
@@ -387,7 +444,13 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
             )
           )}
           <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] items-start">
-            <aside className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] overflow-y-auto">
+            <aside className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] overflow-y-auto space-y-3">
+              <ReviewPathPanel
+                ticketId={ticket.id}
+                files={files}
+                enabled={understandingReady}
+                onSelectStep={handleSelectStep}
+              />
               <FileList
                 files={files}
                 selectedId={selectedId}
@@ -402,6 +465,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
                   id={`file-${file.id}`}
                   ticketId={ticket.id}
                   file={file}
+                  focus={focus?.fileId === file.id ? focus : null}
                 />
               ))}
             </div>

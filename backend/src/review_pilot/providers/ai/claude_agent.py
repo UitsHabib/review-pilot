@@ -22,15 +22,28 @@ class ClaudeAIAgent(BaseAgent):
         self.cli_path = settings.claude_cli_path
 
     async def analyze(
-        self, prompt: str, context: str | None = None, timeout: int | None = None
+        self,
+        prompt: str,
+        context: str | None = None,
+        timeout: int | None = None,
+        cwd: str | None = None,
     ) -> AnalysisResult:
         """Analyze code using Claude CLI."""
         combined_prompt = f"{context}\n{prompt}" if context else prompt
 
         try:
             result = await subprocess_manager.run_command(
-                [self.cli_path, "-p", combined_prompt, "--output-format", "json", "--tools", ""],
+                [
+                    self.cli_path,
+                    "-p",
+                    combined_prompt,
+                    "--output-format",
+                    "json",
+                    "--tools",
+                    "Read,Grep,Glob" if cwd else "",
+                ],
                 timeout=timeout or 300,
+                cwd=cwd,
             )
 
             if result.exit_code != 0:

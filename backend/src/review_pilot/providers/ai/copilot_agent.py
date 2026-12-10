@@ -9,7 +9,11 @@ class CopilotAIAgent(BaseAgent):
         self.cli_path = settings.copilot_cli_path
 
     async def analyze(
-        self, prompt: str, context: str | None = None, timeout: int | None = None
+        self,
+        prompt: str,
+        context: str | None = None,
+        timeout: int | None = None,
+        cwd: str | None = None,
     ) -> AnalysisResult:
         """Analyze code using the Copilot CLI in non-interactive mode."""
         combined_prompt = f"{context}\n{prompt}" if context else prompt
@@ -23,9 +27,10 @@ class CopilotAIAgent(BaseAgent):
                     "-s",
                     "--no-ask-user",
                     "--no-color",
-                    "--available-tools=",
+                    *(["--available-tools", "view", "glob", "grep"] if cwd else ["--available-tools="]),
                 ],
                 timeout=timeout or 300,
+                cwd=cwd,
             )
 
             if result.exit_code != 0:

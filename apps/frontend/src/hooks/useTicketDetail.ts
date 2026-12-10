@@ -10,6 +10,13 @@ export function isAnalyzing(ticket: ReviewTicketDetail): boolean {
   );
 }
 
+export function isUnderstanding(ticket: ReviewTicketDetail): boolean {
+  return (
+    ticket.ingestion_status === 'completed' &&
+    (ticket.understanding_status === 'pending' || ticket.understanding_status === 'running')
+  );
+}
+
 export function useTicketDetail(ticketId: string, sort: FileSort = 'path') {
   const ticketKey = `/review-tickets/${ticketId}`;
   const {
@@ -21,16 +28,16 @@ export function useTicketDetail(ticketId: string, sort: FileSort = 'path') {
     revalidateOnFocus: false,
     dedupingInterval: 1000,
     refreshInterval: (latest) =>
-      latest && (isIngesting(latest.ingestion_status) || isAnalyzing(latest))
+      latest && (isIngesting(latest.ingestion_status) || isAnalyzing(latest) || isUnderstanding(latest))
         ? POLL_INTERVAL_MS
         : 0,
   });
 
   // Status and sort are part of the key so files reload when ingestion or analysis
   // finishes and when the sort changes; they also refresh while analysis is running.
-  const analyzing = ticket ? isAnalyzing(ticket) : false;
+  const analyzing = ticket ? isAnalyzing(ticket) || isUnderstanding(ticket) : false;
   const { data: files } = useSWR<ChangedFile[]>(
-    ticket ? [`${ticketKey}/files`, ticket.ingestion_status, ticket.analysis_status, sort] : null,
+    ticket ? [`${ticketKey}/files`, ticket.ingestion_status, ticket.analysis_status, ticket.understanding_status, sort] : null,
     () => apiClient.getTicketFiles(ticketId, sort),
     {
       revalidateOnFocus: false,

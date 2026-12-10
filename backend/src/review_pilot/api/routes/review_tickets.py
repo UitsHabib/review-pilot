@@ -12,6 +12,7 @@ from review_pilot.models import (
     FileAnalysisStatus,
     FileReview,
     IngestionStatus,
+    ReviewStep,
     ReviewTicket,
     ReviewTicketStatus,
 )
@@ -23,12 +24,27 @@ from review_pilot.repositories import (
 from review_pilot.schemas import (
     AnalysisLogLine,
     AnalyzeRequest,
+    ExpectationsRequest,
+    Range,
+    ReviewStepResponse,
+    ReviewStepUpdate,
+    UnderstandRequest,
     FileDiffResponse,
     FileReviewResponse,
     PRCommitResponse,
     ReviewTicketCreate,
     ReviewTicketDetailResponse,
     ReviewTicketResponse,
+)
+from review_pilot.analysis.worktree import WorktreeError, validate_local_repo
+from review_pilot.core.config import settings
+from review_pilot.services.understanding import (
+    get_saved_path,
+    is_understanding_active,
+    measure_pr,
+    new_expectation_id,
+    save_path,
+    start_understanding,
 )
 from review_pilot.services.analysis import is_analysis_active, start_analysis
 from review_pilot.services.ingestion import (
@@ -157,6 +173,173 @@ async def get_analysis_log(
     return [AnalysisLogLine.model_validate(row) for row in result.scalars().all()]
 
 
+@router.post("/{ticket_id}/understand", response_model=ReviewTicketResponse, status_code=202)
+async def understand_review_ticket(
+    ticket_id: UUID,
+    request: UnderstandRequest,
+    db: AsyncSession = Depends(get_db),
+) -> ReviewTicketResponse:
+    """Start (or re-check) the AI's understanding of the PR: brief, expectations and review path."""
+    ticket = await _get_ticket_or_404(db, ticket_id)
+    if ticket.ingestion_status != IngestionStatus.COMPLETED:
+        raise HTTPException(status_code=409, detail="Ingestion has not completed")
+    if request.recheck and not ticket.understanding_brief:
+        raise HTTPException(status_code=409, detail="There is no brief to re-check yet")
+
+    if await is_understanding_active(ticket):
+        raise HTTPException(status_code=409, detail="Understanding is already running")
+
+    if not request.recheck and not request.confirmed:
+        size = await measure_pr(db, ticket)
+        if size.over_limit:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "over_limit",
+                    "files": size.files,
+                    "changed_lines": size.changed_lines,
+                    "max_files": settings.understanding_max_files,
+                    "max_changed_lines": settings.understanding_max_changed_lines,
+                },
+            )
+
+    local_path = (request.local_path or "").strip() or None
+    remote: str | None = None
+    if local_path:
+        try:
+            local_path, remote = await validate_local_repo(local_path, ticket.repository)
+        except WorktreeError as exc:
+            raise HTTPException(
+                status_code=400, detail={"code": "invalid_path", "message": str(exc)}
+            )
+    elif request.recheck:
+        saved = await get_saved_path(db, ticket.repository)
+        if saved and ticket.understanding_brief and ticket.understanding_brief.get("codebase_used"):
+            try:
+                local_path, remote = await validate_local_repo(saved, ticket.repository)
+            except WorktreeError:
+                local_path = remote = None
+
+    if ticket.understanding_status in (AnalysisStatus.PENDING, AnalysisStatus.RUNNING):
+        ticket.understanding_status = AnalysisStatus.FAILED
+        await db.commit()
+    if not await ReviewTicketRepository(db).try_begin_understanding(ticket_id):
+        raise HTTPException(status_code=409, detail="Understanding is already running")
+
+    if local_path and not request.recheck:
+        await save_path(db, ticket.repository, local_path)
+
+    await db.refresh(ticket)
+    await start_understanding(
+        ticket, db, request.provider, local_path, remote, recheck=request.recheck
+    )
+    response = ReviewTicketResponse.model_validate(ticket)
+    response.saved_local_path = await get_saved_path(db, ticket.repository)
+    return response
+
+
+@router.put("/{ticket_id}/expectations", response_model=ReviewTicketResponse)
+async def update_expectations(
+    ticket_id: UUID,
+    request: ExpectationsRequest,
+    db: AsyncSession = Depends(get_db),
+) -> ReviewTicketResponse:
+    """Replace the expected behaviours; changed or new ones go back to `unchecked`."""
+    ticket = await _get_ticket_or_404(db, ticket_id)
+    brief = ticket.understanding_brief
+    if not brief:
+        raise HTTPException(status_code=409, detail="There is no brief to edit yet")
+    if await is_understanding_active(ticket):
+        raise HTTPException(status_code=409, detail="Understanding is running")
+
+    current = {e["id"]: e for e in brief.get("expectations", [])}
+    used: set[str] = set()
+    updated = []
+    for item in request.expectations:
+        text = item.text.strip()
+        if not text:
+            raise HTTPException(status_code=422, detail="Expectations cannot be empty")
+        old = current.get(item.id) if item.id else None
+        if old is not None and old["id"] not in used and old["text"] == text:
+            used.add(old["id"])
+            updated.append(old)
+            continue
+        new_id = new_expectation_id(set(current) | used)
+        used.add(new_id)
+        updated.append(
+            {
+                "id": new_id,
+                "text": text,
+                "status": "unchecked",
+                "evidence": [],
+                "note": "",
+                "edited": True,
+            }
+        )
+    ticket.understanding_brief = {**brief, "expectations": updated}
+    await db.commit()
+    await db.refresh(ticket)
+    response = ReviewTicketResponse.model_validate(ticket)
+    response.saved_local_path = await get_saved_path(db, ticket.repository)
+    return response
+
+
+async def _step_response(db: AsyncSession, step: ReviewStep, file_id: UUID | None) -> ReviewStepResponse:
+    return ReviewStepResponse(
+        id=step.id,
+        position=step.position,
+        title=step.title,
+        reason=step.reason,
+        file_id=file_id,
+        file_path=step.file_path,
+        ranges=[Range(**r) for r in step.ranges or []],
+        note=step.note or "",
+        done=step.done,
+    )
+
+
+@router.get("/{ticket_id}/review-path", response_model=list[ReviewStepResponse])
+async def get_review_path(
+    ticket_id: UUID, db: AsyncSession = Depends(get_db)
+) -> list[ReviewStepResponse]:
+    """The AI's suggested reading order for this PR."""
+    await _get_ticket_or_404(db, ticket_id)
+    steps = (
+        (
+            await db.execute(
+                select(ReviewStep)
+                .where(ReviewStep.ticket_id == ticket_id)
+                .order_by(ReviewStep.position)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    ids = {
+        f.file_path: f.id
+        for f in await FileReviewRepository(db).get_all_by_ticket(ticket_id)
+    }
+    return [await _step_response(db, s, ids.get(s.file_path)) for s in steps]
+
+
+@router.patch("/{ticket_id}/review-path/{step_id}", response_model=ReviewStepResponse)
+async def update_review_step(
+    ticket_id: UUID,
+    step_id: UUID,
+    request: ReviewStepUpdate,
+    db: AsyncSession = Depends(get_db),
+) -> ReviewStepResponse:
+    """Tick a review step done or not."""
+    await _get_ticket_or_404(db, ticket_id)
+    step = await db.get(ReviewStep, step_id)
+    if step is None or step.ticket_id != ticket_id:
+        raise HTTPException(status_code=404, detail="Step not found")
+    step.done = request.done
+    await db.commit()
+    file = await FileReviewRepository(db).get_by_ticket_and_path(ticket_id, step.file_path)
+    return await _step_response(db, step, file.id if file else None)
+
+
 @router.get("/{ticket_id}", response_model=ReviewTicketDetailResponse)
 async def get_review_ticket(
     ticket_id: UUID,
@@ -177,6 +360,7 @@ async def get_review_ticket(
         )
     )
     base = ReviewTicketResponse.model_validate(ticket)
+    base.saved_local_path = await get_saved_path(db, ticket.repository)
     return ReviewTicketDetailResponse(
         **base.model_dump(),
         commits=[PRCommitResponse.model_validate(c) for c in commits],

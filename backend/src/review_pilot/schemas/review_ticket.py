@@ -1,7 +1,7 @@
-from typing import Literal
+from typing import Any, Literal
 from datetime import datetime
 from uuid import UUID
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from review_pilot.schemas.pr_commit import PRCommitResponse
 
 
@@ -32,6 +32,10 @@ class ReviewTicketResponse(BaseModel):
     analysis_error: str | None
     analysis_summary: str | None
     analysis_areas: list[str] | None
+    understanding_status: str = "not_started"
+    understanding_error: str | None = None
+    understanding_brief: dict[str, Any] | None = None
+    saved_local_path: str | None = None
 
     class Config:
         from_attributes = True
@@ -56,3 +60,40 @@ class AnalysisLogLine(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class UnderstandRequest(BaseModel):
+    provider: Literal["claude", "copilot"] = "claude"
+    local_path: str | None = None
+    confirmed: bool = False
+    recheck: bool = False
+
+
+class ExpectationInput(BaseModel):
+    id: str | None = None
+    text: str = Field(min_length=1, max_length=500)
+
+
+class ExpectationsRequest(BaseModel):
+    expectations: list[ExpectationInput] = Field(max_length=20)
+
+
+class Range(BaseModel):
+    start_line: int
+    end_line: int
+
+
+class ReviewStepResponse(BaseModel):
+    id: UUID
+    position: int
+    title: str
+    reason: str
+    file_id: UUID | None
+    file_path: str
+    ranges: list[Range]
+    note: str
+    done: bool
+
+
+class ReviewStepUpdate(BaseModel):
+    done: bool

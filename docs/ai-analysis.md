@@ -32,3 +32,20 @@ Model output is untrusted: it must be a JSON object, `importance` must be a know
 ## Settings
 
 `ANALYSIS_BATCH_SIZE` (10), `ANALYSIS_CONCURRENCY` (4), `ANALYSIS_TIMEOUT_SECONDS` (120, per Claude call), `ANALYSIS_MAX_DIFF_BYTES` (30000).
+
+## PR understanding
+
+On demand ("Understand this PR"), a separate workflow (`UnderstandingWorkflow`) produces a brief for the reviewer:
+
+1. **Intent**: why the PR exists and the expected behaviours (editable by the reviewer).
+2. **File roles**: per file, what it does and how it serves the PR (groups of `UNDERSTANDING_GROUP_SIZE`).
+3. **Coverage**: each expected behaviour is `met`, `partial` or `missing`, with evidence as file and line ranges, plus gaps. "Save & re-check" re-runs only this stage against the edited list.
+4. **Review path**: an ordered reading list (foundations, high-risk logic, tests, mechanical) with the hunks to look at.
+
+The model cites hunk ids; the server maps them to line ranges and drops anything that does not exist.
+
+**Codebase access.** If a local clone path is given (remembered per repository), a detached `git worktree` of the PR head is created under `WORKTREE_ROOT` and the CLI runs there with read-only tools (Claude `Read,Grep,Glob`; Copilot `view glob grep`). The worktree is removed afterwards, including on failure, and stale ones are swept at worker start. Without a path only the diff is used. The path must be a clone whose remote matches the PR's repository.
+
+**Size limits.** More than `UNDERSTANDING_MAX_FILES` (30) analysable files or `UNDERSTANDING_MAX_CHANGED_LINES` (10000) changed lines returns 409 `over_limit`; the reviewer confirms (`confirmed: true`) to proceed in grouped passes, and the brief notes reduced coverage.
+
+**API.** `POST /review-tickets/{id}/understand`, `PUT .../expectations`, `GET .../review-path`, `PATCH .../review-path/{step_id}`. Settings: `UNDERSTANDING_TIMEOUT_SECONDS` (300), `WORKTREE_ROOT`.

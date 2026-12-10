@@ -182,10 +182,10 @@ export function splitSentences(text: string): string[] {
 }
 
 export function AnalysisRationale({ file }: { file: ChangedFile }) {
-  if (!file.rationale) return null;
+  if (!file.rationale && !file.role && !file.contribution) return null;
   const level = riskLevel(file.risk_score);
   const percent = Math.round(file.risk_score * 100);
-  const points = splitSentences(file.rationale);
+  const points = file.rationale ? splitSentences(file.rationale) : [];
 
   return (
     <section
@@ -219,7 +219,21 @@ export function AnalysisRationale({ file }: { file: ChangedFile }) {
           <span className="font-bold tabular-nums text-slate-900">{percent}%</span>
         </span>
       </div>
-      {points.length > 1 ? (
+      {file.role && (
+        <div>
+          <h5 className="text-xs font-bold uppercase tracking-wider text-slate-900">Role</h5>
+          <p className="text-sm leading-relaxed text-slate-800">{file.role}</p>
+        </div>
+      )}
+      {file.contribution && (
+        <div>
+          <h5 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+            How it serves this PR
+          </h5>
+          <p className="text-sm leading-relaxed text-slate-800">{file.contribution}</p>
+        </div>
+      )}
+      {points.length === 0 ? null : points.length > 1 ? (
         <ul className="space-y-1.5 text-sm font-semibold leading-relaxed text-slate-800">
           {points.map((point, i) => (
             <li key={i} className="flex gap-2">

@@ -25,6 +25,71 @@ export interface ReviewTicket {
   analysis_error: string | null;
   analysis_summary: string | null;
   analysis_areas: string[] | null;
+  understanding_status: UnderstandingStatus;
+  understanding_error: string | null;
+  understanding_brief: Brief | null;
+  saved_local_path: string | null;
+}
+
+export type UnderstandingStatus = AnalysisStatus;
+
+export type ExpectationStatus = 'met' | 'partial' | 'missing' | 'unchecked';
+
+export interface Evidence {
+  file_path: string;
+  start_line: number;
+  end_line: number | null;
+  note: string;
+}
+
+export interface Expectation {
+  id: string;
+  text: string;
+  status: ExpectationStatus;
+  evidence: Evidence[];
+  note: string;
+  edited: boolean;
+}
+
+export interface Brief {
+  why: string;
+  expectations: Expectation[];
+  gaps: string[];
+  assumptions: string[];
+  coverage_note: string | null;
+  codebase_used: boolean;
+}
+
+export interface UnderstandRequest {
+  provider: AnalysisProvider;
+  local_path: string | null;
+  confirmed: boolean;
+  recheck: boolean;
+}
+
+export interface ExpectationInput {
+  id?: string;
+  text: string;
+}
+
+export interface ReviewStep {
+  id: string;
+  position: number;
+  title: string;
+  reason: string;
+  file_id: string | null;
+  file_path: string;
+  ranges: { start_line: number; end_line: number }[];
+  note: string;
+  done: boolean;
+}
+
+export interface OverLimitDetail {
+  code: 'over_limit';
+  files: number;
+  changed_lines: number;
+  max_files: number;
+  max_changed_lines: number;
 }
 
 export type IngestionStatus = 'pending' | 'running' | 'completed' | 'failed';
@@ -83,6 +148,8 @@ export interface ChangedFile extends FileReview {
   rationale: string | null;
   analysis_status: FileAnalysisStatus;
   analysis_error: string | null;
+  role: string | null;
+  contribution: string | null;
 }
 
 export interface FileDiff {

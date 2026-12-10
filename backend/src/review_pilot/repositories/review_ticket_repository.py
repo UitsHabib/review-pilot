@@ -50,3 +50,19 @@ class ReviewTicketRepository(BaseRepository[ReviewTicket]):
         )
         await self.session.commit()
         return bool(result.rowcount)
+
+    async def try_begin_understanding(self, ticket_id: UUID) -> bool:
+        """Atomically claim the ticket for understanding unless a run is pending or running."""
+        result = await self.session.execute(
+            update(ReviewTicket)
+            .where(
+                ReviewTicket.id == ticket_id,
+                ReviewTicket.understanding_status.not_in(
+                    [AnalysisStatus.PENDING, AnalysisStatus.RUNNING]
+                ),
+            )
+            .values(understanding_status=AnalysisStatus.PENDING, understanding_error=None)
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.commit()
+        return bool(result.rowcount)
