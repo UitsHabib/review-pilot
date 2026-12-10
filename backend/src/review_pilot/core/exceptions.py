@@ -1,0 +1,50 @@
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from starlette.status import (
+    HTTP_400_BAD_REQUEST,
+    HTTP_404_NOT_FOUND,
+    HTTP_500_INTERNAL_SERVER_ERROR,
+)
+
+
+class ReviewPilotException(Exception):
+    def __init__(self, message: str, status_code: int = HTTP_500_INTERNAL_SERVER_ERROR):
+        self.message = message
+        self.status_code = status_code
+        super().__init__(self.message)
+
+
+class ValidationError(ReviewPilotException):
+    def __init__(self, message: str):
+        super().__init__(message, HTTP_400_BAD_REQUEST)
+
+
+class NotFoundError(ReviewPilotException):
+    def __init__(self, message: str):
+        super().__init__(message, HTTP_404_NOT_FOUND)
+
+
+class ServiceUnavailableError(ReviewPilotException):
+    def __init__(self, message: str):
+        super().__init__(message, 503)
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    @app.exception_handler(ReviewPilotException)
+    async def review_pilot_exception_handler(
+        request: Request, exc: ReviewPilotException
+    ):
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"status": exc.status_code, "message": exc.message},
+        )
+
+    @app.exception_handler(Exception)
+    async def general_exception_handler(request: Request, exc: Exception):
+        return JSONResponse(
+            status_code=HTTP_500_INTERNAL_SERVER_ERROR,
+            content={
+                "status": HTTP_500_INTERNAL_SERVER_ERROR,
+                "message": "Internal server error",
+            },
+        )

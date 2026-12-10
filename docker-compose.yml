@@ -1,0 +1,53 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: review-pilot-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: review_pilot
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d review_pilot"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - review-pilot-network
+
+  temporal:
+    image: temporaldev/server:1.22.0
+    container_name: review-pilot-temporal
+    ports:
+      - "7233:7233"
+      - "8081:8081"
+      - "9411:9411"
+    environment:
+      DB: postgresql
+      DB_PORT: 5432
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: temporal
+      MYSQL_HOST: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/api/v1/namespaces/default"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - review-pilot-network
+
+volumes:
+  postgres_data:
+
+networks:
+  review-pilot-network:
+    driver: bridge
