@@ -15,6 +15,26 @@ export interface ReviewTicket {
   created_at: string;
   started_at: string | null;
   completed_at: string | null;
+  description: string | null;
+  additions: number | null;
+  deletions: number | null;
+  head_sha: string | null;
+  ingestion_status: IngestionStatus;
+  ingestion_error: string | null;
+}
+
+export type IngestionStatus = 'pending' | 'running' | 'completed' | 'failed';
+
+export interface PRCommit {
+  id: string;
+  sha: string;
+  message: string;
+  author: string;
+}
+
+export interface ReviewTicketDetail extends ReviewTicket {
+  commits: PRCommit[];
+  files_count: number;
 }
 
 export interface ReviewTicketCreate {
@@ -30,6 +50,23 @@ export interface FileReview {
   risk_score: number;
   importance: 'critical' | 'high' | 'medium' | 'low';
   reviewed_at: string | null;
+}
+
+export type ChangeType = 'added' | 'modified' | 'removed' | 'renamed';
+
+export interface ChangedFile extends FileReview {
+  change_type: ChangeType;
+  additions: number;
+  deletions: number;
+  previous_path: string | null;
+  diff_truncated: boolean;
+}
+
+export interface FileDiff {
+  file_id: string;
+  file_path: string;
+  diff: string | null;
+  diff_truncated: boolean;
 }
 
 export interface AIConversation {

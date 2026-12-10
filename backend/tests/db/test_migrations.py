@@ -15,6 +15,12 @@ EXPECTED_COLUMNS = {
         "created_at",
         "started_at",
         "completed_at",
+        "description",
+        "additions",
+        "deletions",
+        "head_sha",
+        "ingestion_status",
+        "ingestion_error",
     },
     "file_reviews": {
         "id",
@@ -24,7 +30,14 @@ EXPECTED_COLUMNS = {
         "risk_score",
         "importance",
         "reviewed_at",
+        "change_type",
+        "additions",
+        "deletions",
+        "previous_path",
+        "diff",
+        "diff_truncated",
     },
+    "pr_commits": {"id", "ticket_id", "sha", "message", "author"},
     "ai_conversations": {"id", "ticket_id", "file_id", "created_at", "updated_at"},
     "workflow_executions": {
         "id",
@@ -66,3 +79,49 @@ async def test_table_structure(async_engine: AsyncEngine, table: str) -> None:
     schema = await _schema(async_engine)
     missing = EXPECTED_COLUMNS[table] - schema[table]
     assert not missing, f"Missing columns in {table}: {missing}"
+
+
+def test_migration_002_backfills_legacy_tickets_and_dedupes_files() -> None:
+    """Pre-existing tickets end up failed/'legacy' so the UI does not poll forever."""
+    import importlib.util
+    from pathlib import Path
+
+    import sqlalchemy as sa
+
+    path = Path(__file__).parents[2] / "alembic" / "versions" / "002_pr_ingestion.py"
+    spec = importlib.util.spec_from_file_location("migration_002", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.down_revision == "001"
+
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "CREATE TABLE review_tickets (id TEXT PRIMARY KEY, "
+                "ingestion_status TEXT DEFAULT 'pending', ingestion_error TEXT)"
+            )
+        )
+        conn.execute(sa.text("INSERT INTO review_tickets (id) VALUES ('t1')"))
+        conn.execute(
+            sa.text(
+                "CREATE TABLE file_reviews (id TEXT PRIMARY KEY, ticket_id TEXT, file_path TEXT)"
+            )
+        )
+        conn.execute(
+            sa.text(
+                "INSERT INTO file_reviews VALUES ('a', 't1', 'x.py'), ('b', 't1', 'x.py'), "
+                "('c', 't1', 'y.py')"
+            )
+        )
+
+        conn.execute(sa.text(module.BACKFILL_LEGACY_SQL))
+        conn.execute(sa.text(module.DEDUPE_FILE_REVIEWS_SQL))
+
+        row = conn.execute(
+            sa.text("SELECT ingestion_status, ingestion_error FROM review_tickets")
+        ).one()
+        assert tuple(row) == ("failed", "legacy")
+        remaining = conn.execute(sa.text("SELECT id FROM file_reviews ORDER BY id")).scalars().all()
+        assert remaining == ["b", "c"]

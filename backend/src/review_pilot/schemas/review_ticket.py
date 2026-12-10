@@ -1,6 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 from pydantic import BaseModel
+from review_pilot.schemas.pr_commit import PRCommitResponse
 
 
 class ReviewTicketCreate(BaseModel):
@@ -20,6 +21,17 @@ class ReviewTicketResponse(BaseModel):
     created_at: datetime
     started_at: datetime | None
     completed_at: datetime | None
+    description: str | None
+    additions: int | None
+    deletions: int | None
+    head_sha: str | None
+    ingestion_status: str
+    ingestion_error: str | None
 
     class Config:
         from_attributes = True
+
+
+class ReviewTicketDetailResponse(ReviewTicketResponse):
+    commits: list[PRCommitResponse]
+    files_count: int

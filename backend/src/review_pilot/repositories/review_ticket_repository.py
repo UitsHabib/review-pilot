@@ -1,6 +1,7 @@
-from sqlalchemy import select
+from uuid import UUID
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from review_pilot.models import ReviewTicket
+from review_pilot.models import IngestionStatus, ReviewTicket
 from review_pilot.repositories.base_repository import BaseRepository
 
 
@@ -19,3 +20,17 @@ class ReviewTicketRepository(BaseRepository[ReviewTicket]):
             select(ReviewTicket).where(ReviewTicket.status == status)
         )
         return list(result.scalars().all())
+
+    async def try_begin_ingestion(self, ticket_id: UUID) -> bool:
+        """Atomically claim the ticket for ingestion unless a run is in progress."""
+        result = await self.session.execute(
+            update(ReviewTicket)
+            .where(
+                ReviewTicket.id == ticket_id,
+                ReviewTicket.ingestion_status != IngestionStatus.RUNNING,
+            )
+            .values(ingestion_status=IngestionStatus.PENDING, ingestion_error=None)
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.commit()
+        return bool(result.rowcount)

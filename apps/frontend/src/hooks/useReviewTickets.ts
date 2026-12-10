@@ -1,8 +1,18 @@
 import { useEffect } from 'react';
 import useSWR from 'swr';
 import { apiClient } from '../services/api';
-import { ReviewTicket } from '../types/api';
+import { ReviewTicket, IngestionStatus } from '../types/api';
 import { useReview } from '../context/ReviewContext';
+
+export const POLL_INTERVAL_MS = 3000;
+
+export function isIngesting(status: IngestionStatus): boolean {
+  return status === 'pending' || status === 'running';
+}
+
+export function listPollInterval(tickets: ReviewTicket[] | undefined): number {
+  return tickets?.some((t) => isIngesting(t.ingestion_status)) ? POLL_INTERVAL_MS : 0;
+}
 
 export function useReviewTickets() {
   const { state, dispatch } = useReview();
@@ -12,7 +22,8 @@ export function useReviewTickets() {
     {
       revalidateOnFocus: false,
       revalidateOnReconnect: true,
-      dedupingInterval: 60000,
+      dedupingInterval: 1000,
+      refreshInterval: listPollInterval,
       shouldRetryOnError: true,
     }
   );

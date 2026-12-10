@@ -67,4 +67,47 @@ describe('API Client', () => {
       expect(error).toBeDefined();
     }
   });
+
+  it('parses the error detail from 422/409 responses', async () => {
+    global.fetch = vi.fn(() =>
+      Promise.resolve({
+        ok: false,
+        status: 409,
+        statusText: 'Conflict',
+        json: () => Promise.resolve({ detail: 'Ingestion is already running' }),
+      } as Response)
+    );
+
+    await expect(apiClient.refreshTicket('t1')).rejects.toThrow('Ingestion is already running');
+  });
+
+  it('falls back to the status text when the error body is not JSON', async () => {
+    global.fetch = vi.fn(() =>
+      Promise.resolve({
+        ok: false,
+        status: 502,
+        statusText: 'Bad Gateway',
+        json: () => Promise.reject(new Error('not json')),
+      } as Response)
+    );
+
+    await expect(apiClient.getHealth()).rejects.toThrow('HTTP 502: Bad Gateway');
+  });
+
+  it('calls the files, diff and refresh endpoints', async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve({}) } as Response)
+    );
+    global.fetch = fetchMock;
+
+    await apiClient.getTicketFiles('t1');
+    await apiClient.getFileDiff('t1', 'f1');
+    await apiClient.refreshTicket('t1');
+
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    expect(calls[0][0]).toMatch(/\/review-tickets\/t1\/files$/);
+    expect(calls[1][0]).toMatch(/\/review-tickets\/t1\/files\/f1\/diff$/);
+    expect(calls[2][0]).toMatch(/\/review-tickets\/t1\/refresh$/);
+    expect(calls[2][1].method).toBe('POST');
+  });
 });

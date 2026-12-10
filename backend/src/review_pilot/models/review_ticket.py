@@ -2,13 +2,9 @@ import uuid
 from datetime import datetime
 from enum import Enum
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy import Column, String, Integer, DateTime, Enum as SQLEnum
+from sqlalchemy import String, Integer, DateTime, Text, Enum as SQLEnum
 from sqlalchemy import Uuid as UUID
 from review_pilot.db.base import Base
-
-
-def _values(enum_cls: type[Enum]) -> list[str]:
-    return [m.value for m in enum_cls]
 
 
 class ReviewTicketStatus(str, Enum):
@@ -26,26 +22,48 @@ class ReviewTicketPriority(str, Enum):
     LOW = "low"
 
 
+class IngestionStatus(str, Enum):
+    PENDING = "pending"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+def _enum_values(enum_cls: type[Enum]) -> list[str]:
+    return [member.value for member in enum_cls]
+
+
 class ReviewTicket(Base):
     __tablename__ = "review_tickets"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    pr_url = Column(String, nullable=False, index=True)
-    github_pr_id = Column(Integer, nullable=False)
-    repository = Column(String, nullable=False)
-    title = Column(String, nullable=False)
-    author = Column(String, nullable=False)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    pr_url: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    github_pr_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    repository: Mapped[str] = mapped_column(String, nullable=False)
+    title: Mapped[str] = mapped_column(String, nullable=False)
+    author: Mapped[str] = mapped_column(String, nullable=False)
     status: Mapped[ReviewTicketStatus] = mapped_column(
-        SQLEnum(ReviewTicketStatus, values_callable=_values),
+        SQLEnum(ReviewTicketStatus, values_callable=_enum_values),
         nullable=False,
         default=ReviewTicketStatus.NOT_STARTED,
         index=True,
     )
     priority: Mapped[ReviewTicketPriority] = mapped_column(
-        SQLEnum(ReviewTicketPriority, values_callable=_values),
+        SQLEnum(ReviewTicketPriority, values_callable=_enum_values),
         nullable=False,
         default=ReviewTicketPriority.STANDARD,
     )
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
-    started_at = Column(DateTime, nullable=True)
-    completed_at = Column(DateTime, nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    additions: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    deletions: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    head_sha: Mapped[str | None] = mapped_column(String, nullable=True)
+    ingestion_status: Mapped[IngestionStatus] = mapped_column(
+        SQLEnum(IngestionStatus, values_callable=_enum_values),
+        nullable=False,
+        default=IngestionStatus.PENDING,
+        server_default=IngestionStatus.PENDING.value,
+    )
+    ingestion_error: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

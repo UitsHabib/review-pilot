@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     github_cli_path: str = "gh"
     claude_cli_path: str = "claude"
+    max_diff_bytes: int = 204800
+    ingestion_stale_after_seconds: int = 900
+    gh_timeout_seconds: int = 120
 
     class Config:
         env_file = ".env.local"
