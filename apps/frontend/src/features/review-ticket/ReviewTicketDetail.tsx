@@ -3,7 +3,7 @@ import { useTicketDetail } from '../../hooks/useTicketDetail';
 import { apiClient } from '../../services/api';
 import { ChangedFile } from '../../types/api';
 import { CommitList } from './CommitList';
-import { DiffViewer } from './DiffViewer';
+import { LazyDiff } from './LazyDiff';
 import { FileList } from './FileList';
 import { ingestionErrorMessage, ingestionLabel } from './ingestion';
 
@@ -11,9 +11,33 @@ interface ReviewTicketDetailProps {
   ticketId: string;
 }
 
+type TabId = 'description' | 'commits' | 'files';
+
+const TABS: { id: TabId; label: string }[] = [
+  { id: 'description', label: 'Description' },
+  { id: 'commits', label: 'Commits' },
+  { id: 'files', label: 'Files changed' },
+];
+
+function Count({ value }: { value: number }) {
+  return (
+    <span className="ml-2 px-1.5 py-0.5 rounded-full bg-slate-200 text-xs text-slate-700">
+      {value}
+    </span>
+  );
+}
+
 export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
+  const [tab, setTab] = useState<TabId>('description');
   const { ticket, files, error, isLoading, mutate } = useTicketDetail(ticketId);
-  const [selectedFile, setSelectedFile] = useState<ChangedFile | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const handleSelect = (file: ChangedFile) => {
+    setSelectedId(file.id);
+    document
+      .getElementById(`file-${file.id}`)
+      ?.scrollIntoView?.({ block: 'start' });
+  };
   const [retryError, setRetryError] = useState<string | null>(null);
 
   const handleRetry = async () => {
@@ -27,7 +51,9 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
   };
 
   if (isLoading && !ticket) {
-    return <div className="text-center py-8 text-slate-600">Loading ticket...</div>;
+    return (
+      <div className="text-center py-8 text-slate-600">Loading ticket...</div>
+    );
   }
 
   if (!ticket) {
@@ -38,7 +64,9 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
     );
   }
 
-  const ingesting = ticket.ingestion_status === 'pending' || ticket.ingestion_status === 'running';
+  const ingesting =
+    ticket.ingestion_status === 'pending' ||
+    ticket.ingestion_status === 'running';
 
   return (
     <div className="bg-white rounded-lg shadow p-6 space-y-6">
@@ -72,65 +100,142 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
         </div>
       )}
       {retryError && <p className="text-sm text-red-700">{retryError}</p>}
-      {ingesting && <p className="text-sm text-slate-600">{ingestionLabel(ticket)}…</p>}
+      {ingesting && (
+        <p className="text-sm text-slate-600">{ingestionLabel(ticket)}…</p>
+      )}
 
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <h3 className="text-sm font-medium text-slate-700 mb-1">Author</h3>
-          <p className="text-slate-900">{ticket.author || '—'}</p>
-        </div>
-        <div>
-          <h3 className="text-sm font-medium text-slate-700 mb-1">Repository</h3>
-          <p className="text-slate-900">{ticket.repository}</p>
-        </div>
-        <div>
-          <h3 className="text-sm font-medium text-slate-700 mb-1">Status</h3>
-          <p className="text-slate-900 capitalize">{ticket.status}</p>
-        </div>
-        <div>
-          <h3 className="text-sm font-medium text-slate-700 mb-1">Priority</h3>
-          <p className="text-slate-900 capitalize">{ticket.priority}</p>
-        </div>
-        <div>
-          <h3 className="text-sm font-medium text-slate-700 mb-1">Created</h3>
-          <p className="text-slate-900">{new Date(ticket.created_at).toLocaleString()}</p>
-        </div>
-        {ticket.additions !== null && ticket.deletions !== null && (
-          <div>
-            <h3 className="text-sm font-medium text-slate-700 mb-1">Changes</h3>
-            <p className="font-mono">
-              <span className="text-green-700">+{ticket.additions}</span>{' '}
-              <span className="text-red-700">-{ticket.deletions}</span>
-            </p>
-          </div>
-        )}
-        {ticket.completed_at && (
-          <div>
-            <h3 className="text-sm font-medium text-slate-700 mb-1">Completed</h3>
-            <p className="text-slate-900">{new Date(ticket.completed_at).toLocaleString()}</p>
-          </div>
-        )}
+      <div
+        role="tablist"
+        aria-label="Ticket sections"
+        className="flex gap-1 border-b border-slate-300"
+      >
+        {TABS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`tab-${id}`}
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`px-4 py-2 text-sm -mb-px border-b-2 ${
+              tab === id
+                ? 'border-[#fd8c73] font-semibold text-slate-900'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
+            }`}
+          >
+            {label}
+            {id === 'commits' && <Count value={ticket.commits.length} />}
+            {id === 'files' && <Count value={ticket.files_count} />}
+          </button>
+        ))}
       </div>
 
-      {ticket.description && (
-        <div className="border-t pt-4">
-          <h3 className="text-lg font-semibold text-slate-900 mb-2">Description</h3>
-          <p className="text-sm text-slate-800 whitespace-pre-wrap">{ticket.description}</p>
+      {tab === 'description' && (
+        <div
+          role="tabpanel"
+          aria-labelledby="tab-description"
+          className="space-y-6"
+        >
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <h3 className="text-sm font-medium text-slate-700 mb-1">
+                Author
+              </h3>
+              <p className="text-slate-900">{ticket.author || '—'}</p>
+            </div>
+            <div>
+              <h3 className="text-sm font-medium text-slate-700 mb-1">
+                Repository
+              </h3>
+              <p className="text-slate-900">{ticket.repository}</p>
+            </div>
+            <div>
+              <h3 className="text-sm font-medium text-slate-700 mb-1">
+                Status
+              </h3>
+              <p className="text-slate-900 capitalize">{ticket.status}</p>
+            </div>
+            <div>
+              <h3 className="text-sm font-medium text-slate-700 mb-1">
+                Priority
+              </h3>
+              <p className="text-slate-900 capitalize">{ticket.priority}</p>
+            </div>
+            <div>
+              <h3 className="text-sm font-medium text-slate-700 mb-1">
+                Created
+              </h3>
+              <p className="text-slate-900">
+                {new Date(ticket.created_at).toLocaleString()}
+              </p>
+            </div>
+            {ticket.additions !== null && ticket.deletions !== null && (
+              <div>
+                <h3 className="text-sm font-medium text-slate-700 mb-1">
+                  Changes
+                </h3>
+                <p className="font-mono">
+                  <span className="text-green-700">+{ticket.additions}</span>{' '}
+                  <span className="text-red-700">-{ticket.deletions}</span>
+                </p>
+              </div>
+            )}
+            {ticket.completed_at && (
+              <div>
+                <h3 className="text-sm font-medium text-slate-700 mb-1">
+                  Completed
+                </h3>
+                <p className="text-slate-900">
+                  {new Date(ticket.completed_at).toLocaleString()}
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div className="border-t pt-4">
+            <h3 className="text-lg font-semibold text-slate-900 mb-2">
+              Description
+            </h3>
+            {ticket.description ? (
+              <p className="text-sm text-slate-800 whitespace-pre-wrap">
+                {ticket.description}
+              </p>
+            ) : (
+              <p className="text-sm text-slate-600">No description provided.</p>
+            )}
+          </div>
         </div>
       )}
 
-      <div className="border-t pt-4">
-        <h3 className="text-lg font-semibold text-slate-900 mb-2">
-          Commits ({ticket.commits.length})
-        </h3>
-        <CommitList commits={ticket.commits} />
-      </div>
+      {tab === 'commits' && (
+        <div role="tabpanel" aria-labelledby="tab-commits">
+          <CommitList commits={ticket.commits} />
+        </div>
+      )}
 
-      <div className="border-t pt-4 space-y-4">
-        <h3 className="text-lg font-semibold text-slate-900">Files ({ticket.files_count})</h3>
-        <FileList files={files} selectedId={selectedFile?.id ?? null} onSelect={setSelectedFile} />
-        {selectedFile && <DiffViewer ticketId={ticket.id} file={selectedFile} />}
-      </div>
+      {tab === 'files' && (
+        <div role="tabpanel" aria-labelledby="tab-files">
+          <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] items-start">
+            <aside className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] overflow-y-auto">
+              <FileList
+                files={files}
+                selectedId={selectedId}
+                onSelect={handleSelect}
+              />
+            </aside>
+            <div className="space-y-4 min-w-0">
+              {files.map((file) => (
+                <LazyDiff
+                  key={file.id}
+                  id={`file-${file.id}`}
+                  ticketId={ticket.id}
+                  file={file}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

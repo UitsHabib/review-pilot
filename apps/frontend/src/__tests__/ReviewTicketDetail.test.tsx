@@ -30,7 +30,7 @@ describe('ReviewTicketDetail', () => {
     api.getTicketFiles.mockResolvedValue([]);
   });
 
-  it('shows metadata, commits and files, and loads the diff on selection', async () => {
+  it('shows metadata, commits and files, and loads each file diff inline', async () => {
     api.getReviewTicket.mockResolvedValue(
       makeDetail({
         description: 'Does things',
@@ -52,10 +52,11 @@ describe('ReviewTicketDetail', () => {
     await screen.findByText('Add feature');
     expect(screen.getByText('Does things')).toBeDefined();
     expect(screen.getByText('+7')).toBeDefined();
+    fireEvent.click(screen.getByRole('tab', { name: /Commits/ }));
     expect(screen.getByText('First commit')).toBeDefined();
     expect(screen.getByText('abcdef1')).toBeDefined();
 
-    fireEvent.click(await screen.findByText('src/app.py'));
+    fireEvent.click(screen.getByRole('tab', { name: /Files changed/ }));
     await waitFor(() => expect(api.getFileDiff).toHaveBeenCalledWith('t1', 'f1'));
   });
 

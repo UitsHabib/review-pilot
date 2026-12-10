@@ -1,71 +1,201 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import hljs from 'highlight.js/lib/common';
 import 'highlight.js/styles/github.css';
 import { apiClient } from '../../services/api';
 import { ChangedFile, FileDiff } from '../../types/api';
+import { DiffRow, Hunk, RowKind, parseDiff, toSplitRows } from './parseDiff';
 
 interface DiffViewerProps {
   ticketId: string;
   file: ChangedFile;
 }
 
+type ViewMode = 'unified' | 'split';
+
 function languageFor(path: string): string {
   const extension = path.split('.').pop()?.toLowerCase() ?? '';
   return hljs.getLanguage(extension) ? extension : 'plaintext';
 }
 
+function highlight(code: string, language: string): string {
+  return hljs.highlight(code, { language, ignoreIllegals: true }).value;
+}
+
 function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-function lineKind(line: string): 'hunk' | 'add' | 'del' | 'meta' | 'ctx' {
-  if (line.startsWith('@@')) return 'hunk';
-  if (line.startsWith('+')) return 'add';
-  if (line.startsWith('-')) return 'del';
-  if (line.startsWith('\\')) return 'meta';
-  return 'ctx';
-}
-
-const LINE_STYLES = {
-  hunk: 'diff-hunk bg-blue-50 text-blue-800',
-  add: 'diff-add bg-green-50',
-  del: 'diff-del bg-red-50',
-  meta: 'diff-meta text-slate-500 italic',
-  ctx: 'diff-ctx',
+const ROW_STYLES: Record<RowKind, { row: string; gutter: string; word: string }> = {
+  add: { row: 'diff-add bg-[#e6ffec]', gutter: 'bg-[#ccffd8]', word: 'bg-[#abf2bc]' },
+  del: { row: 'diff-del bg-[#ffebe9]', gutter: 'bg-[#ffd7d5]', word: 'bg-[#ffc1c0]' },
+  ctx: { row: 'diff-ctx', gutter: 'bg-white', word: '' },
+  meta: { row: 'diff-meta text-slate-500 italic', gutter: 'bg-white', word: '' },
 };
 
-export function DiffLines({ diff, path }: { diff: string; path: string }) {
-  const language = languageFor(path);
+const GUTTER =
+  'select-none text-right align-top px-2 w-[1%] min-w-[50px] text-[#57606a] border-r border-slate-200';
 
+function CodeCell({ row, language }: { row: DiffRow; language: string }) {
+  const styles = ROW_STYLES[row.kind];
+  const sign = row.kind === 'add' ? '+' : row.kind === 'del' ? '-' : ' ';
+  let html: string;
+  if (row.kind === 'meta') {
+    html = escapeHtml(row.text);
+  } else if (row.change) {
+    const [from, to] = row.change;
+    const middle = row.text.slice(from, to);
+    html =
+      highlight(row.text.slice(0, from), language) +
+      (middle
+        ? `<mark class="${styles.word} rounded-sm text-inherit">${highlight(middle, language)}</mark>`
+        : '') +
+      highlight(row.text.slice(to), language);
+  } else {
+    html = highlight(row.text, language);
+  }
   return (
-    <pre className="text-xs font-mono overflow-x-auto border border-slate-200 rounded">
-      {diff.split('\n').map((line, index) => {
-        const kind = lineKind(line);
-        const code = kind === 'hunk' || kind === 'meta' ? line : line.slice(1);
-        const prefix = kind === 'hunk' || kind === 'meta' ? '' : line.charAt(0);
-        const html =
-          kind === 'hunk' || kind === 'meta'
-            ? escapeHtml(code)
-            : hljs.highlight(code, { language, ignoreIllegals: true }).value;
-
-        return (
-          <div key={index} className={`diff-line ${LINE_STYLES[kind]} px-2 whitespace-pre`}>
-            <span className="select-none text-slate-400">{prefix || ' '}</span>
-            <code dangerouslySetInnerHTML={{ __html: html }} />
-          </div>
-        );
-      })}
-    </pre>
+    <>
+      <span className="select-none text-[#57606a] pr-2">{row.kind === 'meta' ? '' : sign}</span>
+      <code dangerouslySetInnerHTML={{ __html: html }} />
+    </>
   );
 }
+
+function UnifiedTable({ hunks, language }: { hunks: Hunk[]; language: string }) {
+  return (
+    <table className="w-full border-collapse text-xs font-mono">
+      <tbody>
+        {hunks.map((hunk, h) => (
+          <Fragment key={h}>
+            {hunk.header && (
+              <tr className="diff-line diff-hunk bg-[#ddf4ff] text-[#57606a]">
+                <td className={`${GUTTER} bg-[#b6e3ff] border-[#b6e3ff]`} colSpan={2}>
+                  ⋯
+                </td>
+                <td className="px-2 whitespace-pre">{hunk.header}</td>
+              </tr>
+            )}
+            {hunk.rows.map((row, i) => (
+              <tr key={i} className={`diff-line ${ROW_STYLES[row.kind].row}`}>
+                <td className={`${GUTTER} ${ROW_STYLES[row.kind].gutter}`}>{row.oldLine ?? ''}</td>
+                <td className={`${GUTTER} ${ROW_STYLES[row.kind].gutter}`}>{row.newLine ?? ''}</td>
+                <td className="px-2 whitespace-pre">
+                  <CodeCell row={row} language={language} />
+                </td>
+              </tr>
+            ))}
+          </Fragment>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function SplitHalf({
+  row,
+  side,
+  language,
+}: {
+  row: DiffRow | null;
+  side: 'left' | 'right';
+  language: string;
+}) {
+  if (!row) {
+    return (
+      <>
+        <td className={`${GUTTER} bg-[#f6f8fa]`} />
+        <td className="bg-[#f6f8fa]" />
+      </>
+    );
+  }
+  const styles = ROW_STYLES[row.kind];
+  const number = side === 'left' ? row.oldLine : row.newLine;
+  return (
+    <>
+      <td className={`${GUTTER} ${styles.gutter}`}>{number ?? ''}</td>
+      <td className={`px-2 whitespace-pre w-1/2 ${styles.row}`}>
+        <CodeCell row={row} language={language} />
+      </td>
+    </>
+  );
+}
+
+function SplitTable({ hunks, language }: { hunks: Hunk[]; language: string }) {
+  return (
+    <table className="w-full table-fixed border-collapse text-xs font-mono">
+      <tbody>
+        {hunks.map((hunk, h) => (
+          <Fragment key={h}>
+            {hunk.header && (
+              <tr className="diff-line diff-hunk bg-[#ddf4ff] text-[#57606a]">
+                <td className={`${GUTTER} bg-[#b6e3ff] border-[#b6e3ff]`}>⋯</td>
+                <td className="px-2 whitespace-pre" colSpan={3}>
+                  {hunk.header}
+                </td>
+              </tr>
+            )}
+            {toSplitRows(hunk.rows).map((pair, i) => (
+              <tr key={i} className="diff-line">
+                <SplitHalf row={pair.left} side="left" language={language} />
+                <SplitHalf row={pair.right} side="right" language={language} />
+              </tr>
+            ))}
+          </Fragment>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function DiffLines({
+  diff,
+  path,
+  mode = 'unified',
+}: {
+  diff: string;
+  path: string;
+  mode?: ViewMode;
+}) {
+  const language = languageFor(path);
+  const hunks = useMemo(() => parseDiff(diff), [diff]);
+  return (
+    <div className="overflow-x-auto">
+      {mode === 'split' ? (
+        <SplitTable hunks={hunks} language={language} />
+      ) : (
+        <UnifiedTable hunks={hunks} language={language} />
+      )}
+    </div>
+  );
+}
+
+function StatSquares({ additions, deletions }: { additions: number; deletions: number }) {
+  const total = additions + deletions;
+  const addSquares = total === 0 ? 0 : Math.round((additions / total) * 5);
+  return (
+    <span className="inline-flex gap-px" aria-hidden="true">
+      {Array.from({ length: 5 }, (_, i) => (
+        <span
+          key={i}
+          className={`w-2 h-2 ${
+            total === 0 ? 'bg-slate-300' : i < addSquares ? 'bg-[#1a7f37]' : 'bg-[#cf222e]'
+          }`}
+        />
+      ))}
+    </span>
+  );
+}
+
+const BUTTON = 'px-2 py-0.5 text-xs border border-slate-300 rounded bg-[#f6f8fa] hover:bg-slate-100';
 
 export function DiffViewer({ ticketId, file }: DiffViewerProps) {
   const [diff, setDiff] = useState<FileDiff | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [mode, setMode] = useState<ViewMode>('unified');
+  const [collapsed, setCollapsed] = useState(false);
+  const [viewed, setViewed] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const load = useCallback(() => {
     let cancelled = false;
@@ -90,34 +220,99 @@ export function DiffViewer({ ticketId, file }: DiffViewerProps) {
 
   useEffect(() => load(), [load]);
 
+  useEffect(() => {
+    setCollapsed(false);
+    setViewed(false);
+  }, [file.id]);
+
+  const copyPath = () => {
+    void navigator.clipboard?.writeText(file.file_path).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  };
+
   return (
-    <div className="space-y-2">
-      <h4 className="font-mono text-sm text-slate-900">{file.file_path}</h4>
+    <div className="border border-slate-300 rounded-md">
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 px-3 py-2 bg-[#f6f8fa] border-b border-slate-300 rounded-t-md">
+        <button
+          type="button"
+          aria-label={collapsed ? 'Expand file' : 'Collapse file'}
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed((c) => !c)}
+          className="text-slate-600 w-4"
+        >
+          {collapsed ? '▸' : '▾'}
+        </button>
+        <span className="text-xs font-mono">
+          <span className="text-[#1a7f37]">+{file.additions}</span>{' '}
+          <span className="text-[#cf222e]">−{file.deletions}</span>
+        </span>
+        <StatSquares additions={file.additions} deletions={file.deletions} />
+        <h4 className="font-mono text-sm font-semibold text-slate-900 break-all">
+          {file.previous_path ? `${file.previous_path} → ${file.file_path}` : file.file_path}
+        </h4>
+        <button type="button" onClick={copyPath} className={BUTTON} title="Copy file path">
+          {copied ? 'Copied' : 'Copy path'}
+        </button>
+        <span className="ml-auto flex items-center gap-3">
+          <span className="inline-flex" role="group" aria-label="Diff view">
+            {(['unified', 'split'] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={mode === value}
+                onClick={() => setMode(value)}
+                className={`${BUTTON} capitalize first:rounded-r-none last:rounded-l-none ${
+                  mode === value ? '!bg-white font-semibold' : ''
+                }`}
+              >
+                {value}
+              </button>
+            ))}
+          </span>
+          <label className="flex items-center gap-1 text-xs text-slate-700">
+            <input
+              type="checkbox"
+              checked={viewed}
+              onChange={(e) => {
+                setViewed(e.target.checked);
+                setCollapsed(e.target.checked);
+              }}
+            />
+            Viewed
+          </label>
+        </span>
+      </div>
 
-      {loading && <p className="text-sm text-slate-600">Loading diff...</p>}
+      {!collapsed && (
+        <div>
+          {loading && <p className="p-3 text-sm text-slate-600">Loading diff...</p>}
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 rounded p-3 text-sm text-red-700">
-          <p>{error}</p>
-          <button type="button" onClick={load} className="mt-2 underline">
-            Retry
-          </button>
-        </div>
-      )}
-
-      {diff && diff.diff === null && (
-        <p className="text-sm text-slate-600">No textual diff available</p>
-      )}
-
-      {diff && diff.diff !== null && (
-        <>
-          {diff.diff_truncated && (
-            <p className="text-sm text-yellow-800 bg-yellow-50 border border-yellow-200 rounded p-2">
-              This diff was truncated because it is too large.
-            </p>
+          {error && (
+            <div className="m-3 bg-red-50 border border-red-200 rounded p-3 text-sm text-red-700">
+              <p>{error}</p>
+              <button type="button" onClick={load} className="mt-2 underline">
+                Retry
+              </button>
+            </div>
           )}
-          <DiffLines diff={diff.diff} path={file.file_path} />
-        </>
+
+          {diff && diff.diff === null && (
+            <p className="p-3 text-sm text-slate-600">No textual diff available</p>
+          )}
+
+          {diff && diff.diff !== null && (
+            <>
+              {diff.diff_truncated && (
+                <p className="text-sm text-yellow-800 bg-yellow-50 border-b border-yellow-200 p-2">
+                  This diff was truncated because it is too large.
+                </p>
+              )}
+              <DiffLines diff={diff.diff} path={file.file_path} mode={mode} />
+            </>
+          )}
+        </div>
       )}
     </div>
   );
