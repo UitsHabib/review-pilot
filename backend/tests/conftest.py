@@ -1,10 +1,20 @@
 import pytest
+import sys
+from unittest.mock import patch, AsyncMock
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 
-from review_pilot.main import create_app
-from review_pilot.db.session import get_db
 from review_pilot.db.base import Base
+from review_pilot.db.session import get_db
+
+# Mock the subprocess manager to avoid CLI validation at startup
+with patch("review_pilot.main.subprocess_manager") as mock_subprocess:
+    mock_subprocess.run_command = AsyncMock(return_value=type('ProcessResult', (), {
+        'exit_code': 0,
+        'stdout': 'version 1.0.0',
+        'stderr': '',
+    })())
+    from review_pilot.main import create_app
 
 
 @pytest.fixture
@@ -16,6 +26,7 @@ async def async_engine():
         future=True,
     )
     async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
     yield engine
     await engine.dispose()

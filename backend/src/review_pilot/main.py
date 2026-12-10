@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from review_pilot.core.config import settings
 from review_pilot.core.logging import setup_logging
 from review_pilot.core.exceptions import register_exception_handlers
-from review_pilot.providers.ai import ClaudeAIAgent, PydanticAIAgent
+from review_pilot.providers.ai import subprocess_manager
 from review_pilot.api.routes import health, review_tickets
 from review_pilot.workflows import temporal_client
 
@@ -45,17 +45,39 @@ def create_app() -> FastAPI:
         logger.info("Validating startup requirements...")
 
         # Check GitHub CLI
-        gh_agent = ClaudeAIAgent()
-        gh_available = await gh_agent.check_availability()
-        if not gh_available:
+        try:
+            result = await subprocess_manager.run_command(
+                [settings.github_cli_path, "--version"],
+                timeout=10,
+            )
+            if result.exit_code != 0:
+                raise Exception(
+                    "GitHub CLI not available. Install via 'brew install gh' "
+                    "and authenticate with 'gh auth login'"
+                )
+        except Exception as e:
             raise Exception(
-                "Claude CLI not available. Install via 'brew install claude' "
-                "and authenticate with 'claude auth login'"
+                f"GitHub CLI not available. Install via 'brew install gh' "
+                f"and authenticate with 'gh auth login'. Error: {str(e)}"
             )
 
         # Check Claude CLI
-        claude_agent = PydanticAIAgent()
-        # Note: Pydantic AI is a library, always available if installed
+        try:
+            result = await subprocess_manager.run_command(
+                [settings.claude_cli_path, "--version"],
+                timeout=10,
+            )
+            if result.exit_code != 0:
+                raise Exception(
+                    "Claude CLI not available. Install via 'brew install claude' "
+                    "and authenticate with 'claude auth login'"
+                )
+        except Exception as e:
+            raise Exception(
+                f"Claude CLI not available. Install via 'brew install claude' "
+                f"and authenticate with 'claude auth login'. Error: {str(e)}"
+            )
+
         logger.info("All startup checks passed")
 
     @app.on_event("shutdown")

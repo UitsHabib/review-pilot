@@ -20,12 +20,12 @@ class TemporalClient:
             await self.client.aclose()
 
     async def start_pr_analysis_workflow(self, pr_url: str) -> str:
-        """Start PR analysis workflow and return workflow ID."""
+        """Start PR analysis workflow and return workflow ID immediately."""
         if not self.client:
             raise RuntimeError("Temporal client not connected")
 
         workflow_id = str(uuid.uuid4())
-        await self.client.execute_workflow(
+        await self.client.start_workflow(
             PRAnalysisWorkflow.run,
             pr_url,
             id=workflow_id,

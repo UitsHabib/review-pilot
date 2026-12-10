@@ -1,4 +1,5 @@
 import json
+import re
 from dataclasses import dataclass
 from review_pilot.providers.ai import subprocess_manager
 from review_pilot.core.config import settings
@@ -14,12 +15,39 @@ class GitHubPRMetadata:
     commits: list[str]
 
 
+def parse_github_pr_url(pr_url: str) -> tuple[str, str, int]:
+    """Parse GitHub PR URL to extract owner, repo, and PR number.
+
+    Expects URLs like: https://github.com/owner/repo/pull/123
+    Returns: (owner/repo, pr_number)
+    """
+    match = re.match(
+        r'https://github\.com/([^/]+)/([^/]+)/pull/(\d+)',
+        pr_url
+    )
+    if not match:
+        raise ValueError(f"Invalid GitHub PR URL: {pr_url}")
+
+    owner, repo, pr_number = match.groups()
+    return f"{owner}/{repo}", int(pr_number)
+
+
 async def fetch_pr_metadata(pr_url: str) -> GitHubPRMetadata:
     """Fetch PR metadata using GitHub CLI."""
     try:
+        repo, pr_number = parse_github_pr_url(pr_url)
+
         result = await subprocess_manager.run_command(
-            [settings.github_cli_path, "pr", "view", pr_url, "--json",
-             "title,author,number,repository,files,commits"],
+            [
+                settings.github_cli_path,
+                "pr",
+                "view",
+                str(pr_number),
+                "--repo",
+                repo,
+                "--json",
+                "title,author,number,repository,files,commits",
+            ],
             timeout=60,
         )
 

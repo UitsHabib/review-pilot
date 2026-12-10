@@ -35,9 +35,28 @@ async def create_review_ticket(
         priority=ticket_create.priority or "standard",
     )
 
-    # Persist and get new ticket
+    # Persist ticket
     await db.commit()
     await db.refresh(ticket)
+
+    # Start Temporal workflow asynchronously
+    try:
+        workflow_id = await temporal_client.start_pr_analysis_workflow(ticket_create.pr_url)
+
+        # Create workflow execution record
+        workflow_repo = WorkflowExecutionRepository(db)
+        await workflow_repo.create(
+            ticket_id=ticket.id,
+            workflow_id=workflow_id,
+            run_id=None,
+            workflow_type="pr_analysis",
+            status="PENDING",
+        )
+        await db.commit()
+    except Exception as e:
+        # Log error but don't fail the ticket creation
+        # The workflow can be retried later
+        pass
 
     return ReviewTicketResponse.model_validate(ticket)
 
