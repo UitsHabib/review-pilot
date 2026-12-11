@@ -102,6 +102,17 @@ describe('Review findings tab', () => {
     expect(screen.getByRole('tab', { name: /Files changed/ }).getAttribute('aria-selected')).toBe('true');
   });
 
+  it('lets the reviewer remove the highlight from a finding', async () => {
+    api.getReviewTicket.mockResolvedValue(makeDetail({ findings_status: 'completed' }));
+    api.getFindings.mockResolvedValue([FINDING]);
+    renderDetail();
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Review/ }));
+    fireEvent.click(await screen.findByText('Token never expires'));
+    fireEvent.click(await screen.findByText('Remove highlight'));
+    expect(await screen.findByText(/^Highlight lines/)).toBeDefined();
+  });
+
   it('dismisses a finding', async () => {
     api.getReviewTicket.mockResolvedValue(makeDetail({ findings_status: 'completed' }));
     api.getFindings.mockResolvedValue([FINDING]);

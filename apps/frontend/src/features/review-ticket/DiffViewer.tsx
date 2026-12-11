@@ -4,7 +4,7 @@ import 'highlight.js/styles/github.css';
 import { apiClient } from '../../services/api';
 import { ChangedFile, FileDiff, Finding } from '../../types/api';
 import { AnalysisBadges, AnalysisRationale } from './analysis';
-import { FindingCallouts } from './findings';
+import { FindingCallout } from './findings';
 import { DiffRow, Hunk, RowKind, parseDiff, toSplitRows } from './parseDiff';
 
 export interface DiffFocus {
@@ -82,14 +82,60 @@ function CodeCell({ row, language }: { row: DiffRow; language: string }) {
   );
 }
 
+interface Annotations {
+  byLine: Map<number, Finding[]>;
+  activeId: string | null;
+  onJump: (f: Finding) => void;
+  onClear: () => void;
+  highlighted: boolean;
+}
+
+// Each finding sits directly above the first changed row at or after its start line.
+function groupFindings(hunks: Hunk[], findings: Finding[]): Map<number, Finding[]> {
+  const byLine = new Map<number, Finding[]>();
+  const lines = hunks.flatMap((h) => h.rows.map((r) => r.newLine)).filter((n): n is number => n !== null);
+  for (const f of findings) {
+    if (f.dismissed) continue;
+    const anchor = lines.find((n) => n >= f.start_line) ?? lines[lines.length - 1];
+    if (anchor === undefined) continue;
+    byLine.set(anchor, [...(byLine.get(anchor) ?? []), f]);
+  }
+  return byLine;
+}
+
+function AnnotationRow({ line, annotations, colSpan }: { line: number | null; annotations?: Annotations; colSpan: number }) {
+  const items = line !== null ? annotations?.byLine.get(line) : undefined;
+  if (!items || !annotations) return null;
+  return (
+    <tr className="diff-annotation">
+      <td colSpan={colSpan} className="p-0 font-sans whitespace-normal">
+        <div className="sticky left-0 max-w-4xl divide-y divide-amber-200 border-y border-amber-300 bg-amber-50">
+          {items.map((f) => (
+            <FindingCallout
+              key={f.id}
+              finding={f}
+              active={f.id === annotations.activeId}
+              highlighted={annotations.highlighted}
+              onJump={annotations.onJump}
+              onClear={annotations.onClear}
+            />
+          ))}
+        </div>
+      </td>
+    </tr>
+  );
+}
+
 function UnifiedTable({
   hunks,
   language,
   highlightRange,
+  annotations,
 }: {
   hunks: Hunk[];
   language: string;
   highlightRange: LineRange;
+  annotations?: Annotations;
 }) {
   return (
     <table className="w-full border-collapse text-xs font-mono">
@@ -105,17 +151,19 @@ function UnifiedTable({
               </tr>
             )}
             {hunk.rows.map((row, i) => (
-              <tr
-                key={i}
-                data-new-line={row.newLine ?? undefined}
-                className={`diff-line ${ROW_STYLES[row.kind].row} ${highlightClass(row.newLine, highlightRange)}`}
-              >
-                <td className={`${GUTTER} ${ROW_STYLES[row.kind].gutter}`}>{row.oldLine ?? ''}</td>
-                <td className={`${GUTTER} ${ROW_STYLES[row.kind].gutter}`}>{row.newLine ?? ''}</td>
-                <td className="px-2 whitespace-pre">
-                  <CodeCell row={row} language={language} />
-                </td>
-              </tr>
+              <Fragment key={i}>
+                <AnnotationRow line={row.newLine} annotations={annotations} colSpan={3} />
+                <tr
+                  data-new-line={row.newLine ?? undefined}
+                  className={`diff-line ${ROW_STYLES[row.kind].row} ${highlightClass(row.newLine, highlightRange)}`}
+                >
+                  <td className={`${GUTTER} ${ROW_STYLES[row.kind].gutter}`}>{row.oldLine ?? ''}</td>
+                  <td className={`${GUTTER} ${ROW_STYLES[row.kind].gutter}`}>{row.newLine ?? ''}</td>
+                  <td className="px-2 whitespace-pre">
+                    <CodeCell row={row} language={language} />
+                  </td>
+                </tr>
+              </Fragment>
             ))}
           </Fragment>
         ))}
@@ -157,10 +205,12 @@ function SplitTable({
   hunks,
   language,
   highlightRange,
+  annotations,
 }: {
   hunks: Hunk[];
   language: string;
   highlightRange: LineRange;
+  annotations?: Annotations;
 }) {
   return (
     <table className="w-full table-fixed border-collapse text-xs font-mono">
@@ -176,14 +226,16 @@ function SplitTable({
               </tr>
             )}
             {toSplitRows(hunk.rows).map((pair, i) => (
-              <tr
-                key={i}
-                data-new-line={pair.right?.newLine ?? undefined}
-                className={`diff-line ${highlightClass(pair.right?.newLine ?? null, highlightRange)}`}
-              >
-                <SplitHalf row={pair.left} side="left" language={language} />
-                <SplitHalf row={pair.right} side="right" language={language} />
-              </tr>
+              <Fragment key={i}>
+                <AnnotationRow line={pair.right?.newLine ?? null} annotations={annotations} colSpan={4} />
+                <tr
+                  data-new-line={pair.right?.newLine ?? undefined}
+                  className={`diff-line ${highlightClass(pair.right?.newLine ?? null, highlightRange)}`}
+                >
+                  <SplitHalf row={pair.left} side="left" language={language} />
+                  <SplitHalf row={pair.right} side="right" language={language} />
+                </tr>
+              </Fragment>
             ))}
           </Fragment>
         ))}
@@ -197,20 +249,41 @@ export function DiffLines({
   path,
   mode = 'unified',
   highlightRange = null,
+  findings = [],
+  activeFindingId = null,
+  onJump = () => undefined,
+  onClear = () => undefined,
 }: {
   diff: string;
   path: string;
   mode?: ViewMode;
   highlightRange?: LineRange;
+  findings?: Finding[];
+  activeFindingId?: string | null;
+  onJump?: (f: Finding) => void;
+  onClear?: () => void;
 }) {
   const language = languageFor(path);
   const hunks = useMemo(() => parseDiff(diff), [diff]);
+  const annotations = useMemo<Annotations | undefined>(
+    () =>
+      findings.length
+        ? {
+            byLine: groupFindings(hunks, findings),
+            activeId: activeFindingId,
+            onJump,
+            onClear,
+            highlighted: highlightRange !== null,
+          }
+        : undefined,
+    [hunks, findings, activeFindingId, onJump, onClear, highlightRange]
+  );
   return (
     <div className="overflow-x-auto">
       {mode === 'split' ? (
-        <SplitTable hunks={hunks} language={language} highlightRange={highlightRange} />
+        <SplitTable hunks={hunks} language={language} highlightRange={highlightRange} annotations={annotations} />
       ) : (
-        <UnifiedTable hunks={hunks} language={language} highlightRange={highlightRange} />
+        <UnifiedTable hunks={hunks} language={language} highlightRange={highlightRange} annotations={annotations} />
       )}
     </div>
   );
@@ -291,7 +364,11 @@ export function DiffViewer({ ticketId, file, focus: requestedFocus = null, findi
       const line = Number(row.dataset.newLine);
       return line >= range.start && line <= range.end;
     });
-    target?.scrollIntoView?.({ block: 'center' });
+    const callout = focus.findingId
+      ? bodyRef.current?.querySelector<HTMLElement>(`[data-testid="callout-${focus.findingId}"]`)
+      : null;
+    // Scroll to the explanation so the highlighted lines sit right beneath it.
+    (callout ?? target)?.scrollIntoView?.({ block: callout ? 'start' : 'center' });
     setHighlightRange(range);
     if (focus.findingId) return;
     const timer = setTimeout(() => setHighlightRange(null), 2500);
@@ -395,14 +472,18 @@ export function DiffViewer({ ticketId, file, focus: requestedFocus = null, findi
                   This diff was truncated because it is too large.
                 </p>
               )}
-              <FindingCallouts
+              <DiffLines
+                diff={diff.diff}
+                path={file.file_path}
+                mode={mode}
+                highlightRange={highlightRange}
                 findings={findings}
-                activeId={focus?.findingId ?? null}
+                onClear={() => setHighlightRange(null)}
+                activeFindingId={focus?.findingId ?? null}
                 onJump={(f) =>
                   setJump({ startLine: f.start_line, endLine: f.end_line, token: Date.now(), findingId: f.id })
                 }
               />
-              <DiffLines diff={diff.diff} path={file.file_path} mode={mode} highlightRange={highlightRange} />
             </>
           )}
         </div>

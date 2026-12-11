@@ -81,43 +81,46 @@ export function SeverityBadge({ severity }: { severity: FindingSeverity }) {
   );
 }
 
-// Shown above a file's diff so the reviewer sees exactly what is wrong in the highlighted lines.
-export function FindingCallouts({
-  findings,
-  activeId,
+// Rendered inline in the diff, right above the lines it refers to.
+export function FindingCallout({
+  finding: f,
+  active,
+  highlighted,
   onJump,
+  onClear,
 }: {
-  findings: Finding[];
-  activeId: string | null;
+  finding: Finding;
+  active: boolean;
+  highlighted: boolean;
   onJump: (f: Finding) => void;
+  onClear: () => void;
 }) {
-  const visible = findings.filter((f) => !f.dismissed);
-  if (visible.length === 0) return null;
   return (
-    <div className="border-b border-slate-300 divide-y divide-slate-200 bg-amber-50" aria-label="Review findings">
-      {visible.map((f) => (
-        <div
-          key={f.id}
-          data-testid={`callout-${f.id}`}
-          className={`px-3 py-2 space-y-1 ${f.id === activeId ? 'bg-amber-100 ring-2 ring-inset ring-amber-400' : ''}`}
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <SeverityBadge severity={f.severity} />
-            <span className="text-xs text-slate-600">{CATEGORY_LABEL[f.category]}</span>
-            <span className="text-sm font-semibold text-slate-900">{f.title}</span>
-            <button type="button" onClick={() => onJump(f)} className="ml-auto text-xs underline text-blue-700">
-              Show {lineLabel(f)}
-            </button>
-          </div>
-          <p className="text-sm text-slate-800 whitespace-pre-wrap">{f.description}</p>
-          {f.suggestion && (
-            <p className="text-sm text-slate-700">
-              <span className="font-semibold">Suggested fix: </span>
-              {f.suggestion}
-            </p>
-          )}
-        </div>
-      ))}
+    <div
+      data-testid={`callout-${f.id}`}
+      className={`px-3 py-2 space-y-1 text-sm ${active ? 'bg-amber-100 ring-2 ring-inset ring-amber-400' : ''}`}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <SeverityBadge severity={f.severity} />
+        <span className="text-xs text-slate-600">{CATEGORY_LABEL[f.category]}</span>
+        <span className="font-semibold text-slate-900">{f.title}</span>
+        {active && highlighted ? (
+          <button type="button" onClick={onClear} className="ml-auto text-xs underline text-blue-700">
+            Remove highlight
+          </button>
+        ) : (
+          <button type="button" onClick={() => onJump(f)} className="ml-auto text-xs underline text-blue-700">
+            Highlight {lineLabel(f)}
+          </button>
+        )}
+      </div>
+      <p className="text-slate-900 whitespace-pre-wrap">{f.description}</p>
+      {f.suggestion && (
+        <p className="text-slate-900">
+          <span className="font-semibold">Suggested fix: </span>
+          {f.suggestion}
+        </p>
+      )}
     </div>
   );
 }
