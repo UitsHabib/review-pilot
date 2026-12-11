@@ -13,6 +13,7 @@ from review_pilot.models.file_review import (
     FileImportance,
 )
 from review_pilot.models.ai_conversation import AIConversation
+from review_pilot.models.ai_provider import AIProvider
 from review_pilot.models.ai_usage import AIUsage
 from review_pilot.models.pr_commit import PRCommit
 from review_pilot.models.analysis_log import AnalysisLog
@@ -39,6 +40,7 @@ __all__ = [
     "FileReviewStatus",
     "FileImportance",
     "AIConversation",
+    "AIProvider",
     "AIUsage",
     "PRCommit",
     "WorkflowExecution",

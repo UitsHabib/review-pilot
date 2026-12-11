@@ -23,7 +23,7 @@ class AIUsage(Base):
     )
     stage: Mapped[str] = mapped_column(String(32), nullable=False)
     label: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    provider: Mapped[str] = mapped_column(String(16), nullable=False)
+    provider: Mapped[str] = mapped_column(String(48), nullable=False)
     model: Mapped[str | None] = mapped_column(String(64), nullable=True)
     cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
     aic: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from review_pilot.core.exceptions import IngestionErrorCode
 from review_pilot.db.session import get_db
+from review_pilot.providers.ai.registry import provider_exists
 from review_pilot.models import (
     AIUsage,
     AnalysisLog,
@@ -83,6 +84,11 @@ async def _get_ticket_or_404(db: AsyncSession, ticket_id: UUID) -> ReviewTicket:
     return ticket
 
 
+async def _require_provider(db: AsyncSession, provider: str) -> None:
+    if not await provider_exists(db, provider):
+        raise HTTPException(status_code=422, detail=f"Unknown AI provider: {provider}")
+
+
 @router.post("", response_model=ReviewTicketResponse)
 async def create_review_ticket(
     ticket_create: ReviewTicketCreate,
@@ -147,6 +153,7 @@ async def analyze_review_ticket(
 ) -> ReviewTicketResponse:
     """Re-run AI analysis for the whole ticket, or only for files that failed."""
     ticket = await _get_ticket_or_404(db, ticket_id)
+    await _require_provider(db, request.provider if request else "claude")
     if ticket.ingestion_status != IngestionStatus.COMPLETED:
         raise HTTPException(status_code=409, detail="Ingestion has not completed")
 
@@ -234,6 +241,7 @@ async def understand_review_ticket(
 ) -> ReviewTicketResponse:
     """Start (or re-check) the AI's understanding of the PR: brief, expectations and review path."""
     ticket = await _get_ticket_or_404(db, ticket_id)
+    await _require_provider(db, request.provider)
     if ticket.ingestion_status != IngestionStatus.COMPLETED:
         raise HTTPException(status_code=409, detail="Ingestion has not completed")
     if request.recheck and not ticket.understanding_brief:
@@ -401,6 +409,7 @@ async def run_findings(
 ) -> ReviewTicketResponse:
     """Start the AI review that looks for bugs, gaps and edge cases in the PR."""
     ticket = await _get_ticket_or_404(db, ticket_id)
+    await _require_provider(db, request.provider)
     if ticket.ingestion_status != IngestionStatus.COMPLETED:
         raise HTTPException(status_code=409, detail="Ingestion has not completed")
     if await is_findings_active(ticket):

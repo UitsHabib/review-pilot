@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { ApiError, apiClient } from '../../services/api';
 import { Markdown } from './markdown';
+import { ProviderSelect } from './ProviderSelect';
 import {
   AnalysisLogLine,
   AnalysisProvider,
@@ -259,15 +260,7 @@ export function FindingsSection({
         </select>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <select
-          aria-label="Review AI provider"
-          value={provider}
-          onChange={(e) => setProvider(e.target.value as AnalysisProvider)}
-          className="text-sm border border-slate-300 rounded px-2 py-1 bg-white"
-        >
-          <option value="claude">Claude</option>
-          <option value="copilot">Copilot</option>
-        </select>
+        <ProviderSelect label="Review AI provider" value={provider} onChange={setProvider} />
         <button type="submit" disabled={busy} className={PRIMARY_BUTTON}>
           Start
         </button>

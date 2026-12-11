@@ -1,5 +1,7 @@
 import json
 
+from typing import Any
+
 from review_pilot.core.config import settings
 from review_pilot.providers.ai.interfaces import BaseAgent, AnalysisResult
 from review_pilot.providers.ai.subprocess_manager import subprocess_manager
@@ -18,9 +20,20 @@ def _extract_result(stdout: str) -> str:
 
 
 class ClaudeAIAgent(BaseAgent):
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        command: list[str] | None = None,
+        env: dict[str, str] | None = None,
+        label: str = "claude",
+    ) -> None:
         self.name = "claude-cli"
-        self.cli_path = settings.claude_cli_path
+        self.label = label
+        self.command = command or [settings.claude_cli_path]
+        self.env = env or {}
+
+    @property
+    def _run_kwargs(self) -> dict[str, Any]:
+        return {"env": self.env} if self.env else {}
 
     async def analyze(
         self,
@@ -35,7 +48,7 @@ class ClaudeAIAgent(BaseAgent):
         try:
             result = await subprocess_manager.run_command(
                 [
-                    self.cli_path,
+                    *self.command,
                     "-p",
                     combined_prompt,
                     "--output-format",
@@ -45,6 +58,7 @@ class ClaudeAIAgent(BaseAgent):
                 ],
                 timeout=timeout or 300,
                 cwd=cwd,
+                **self._run_kwargs,
             )
 
             if result.exit_code != 0:
@@ -64,8 +78,9 @@ class ClaudeAIAgent(BaseAgent):
         """Check if Claude CLI is available and authenticated."""
         try:
             result = await subprocess_manager.run_command(
-                [self.cli_path, "--version"],
+                [*self.command, "--version"],
                 timeout=10,
+                **self._run_kwargs,
             )
             return result.exit_code == 0
         except (TimeoutError, Exception):

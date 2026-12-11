@@ -27,8 +27,8 @@ from review_pilot.models import (
     FileReview,
     ReviewTicketStatus,
 )
-from review_pilot.providers.ai import ClaudeAIAgent, CopilotAIAgent
 from review_pilot.providers.ai.interfaces import AnalysisResult, BaseAgent
+from review_pilot.providers.ai.registry import get_agent as get_agent
 from review_pilot.repositories import (
     FileReviewRepository,
     PRCommitRepository,
@@ -66,8 +66,12 @@ async def _log(ticket_id: UUID, message: str) -> None:
         logger.warning("Could not write analysis log line", exc_info=True)
 
 
+def get_agent_label(agent: BaseAgent) -> str:
+    return getattr(agent, "label", None) or "claude"
+
+
 def _label(agent: BaseAgent) -> str:
-    return "copilot" if isinstance(agent, CopilotAIAgent) else "claude"
+    return get_agent_label(agent)
 
 
 async def _record_usage(
@@ -104,10 +108,6 @@ async def _record_usage(
 def _snippet(text: str, limit: int = 300) -> str:
     flat = " ".join(text.split())
     return flat if len(flat) <= limit else flat[:limit] + "…"
-
-
-def get_agent(provider: str = "claude") -> BaseAgent:
-    return CopilotAIAgent() if provider == "copilot" else ClaudeAIAgent()
 
 
 def _chunk(ids: list[str], size: int) -> list[list[str]]:
@@ -189,7 +189,7 @@ async def analyze_pr_summary(ticket_id: str, provider: str = "claude") -> bool:
             ],
         )
 
-    agent = get_agent(provider)
+    agent = await get_agent(provider)
     await _log(ticket_uuid, f"$ {provider}: summarising the pull request…")
     for _ in range(2):
         try:
@@ -298,7 +298,7 @@ async def analyze_file_batch(
             for row in rows
         }
 
-    agent = get_agent(provider)
+    agent = await get_agent(provider)
     semaphore = asyncio.Semaphore(max(1, settings.analysis_concurrency))
 
     async def log(message: str) -> None:

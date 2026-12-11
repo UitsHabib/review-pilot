@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import shutil
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -7,7 +8,7 @@ from review_pilot.core.config import settings
 from review_pilot.core.logging import setup_logging
 from review_pilot.core.exceptions import register_exception_handlers
 from review_pilot.providers.ai import subprocess_manager
-from review_pilot.api.routes import health, review_comments, review_tickets
+from review_pilot.api.routes import ai_providers, health, review_comments, review_tickets
 from review_pilot.services.merge_sync import run_merge_sync_loop
 from review_pilot.workflows import temporal_client
 
@@ -45,6 +46,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(review_tickets.router)
     app.include_router(review_comments.router)
+    app.include_router(ai_providers.router)
 
     # Startup and shutdown events
     @app.on_event("startup")
@@ -69,21 +71,17 @@ def create_app() -> FastAPI:
                 f"and authenticate with 'gh auth login'. Error: {str(e)}"
             )
 
-        # Check Claude CLI
-        try:
-            result = await subprocess_manager.run_command(
-                [settings.claude_cli_path, "--version"],
-                timeout=10,
-            )
-            if result.exit_code != 0:
-                raise Exception(
-                    "Claude CLI not available. Install via 'brew install claude' "
-                    "and authenticate with 'claude auth login'"
-                )
-        except Exception as e:
-            raise Exception(
-                f"Claude CLI not available. Install via 'brew install claude' "
-                f"and authenticate with 'claude auth login'. Error: {str(e)}"
+        # AI CLIs are optional individually: users enable the ones they have in the app.
+        found = [
+            name
+            for name, path in (("claude", settings.claude_cli_path), ("copilot", settings.copilot_cli_path))
+            if shutil.which(path)
+        ]
+        if found:
+            logger.info("AI CLIs found on PATH: %s", ", ".join(found))
+        else:
+            logger.warning(
+                "No claude or copilot CLI found on PATH. Add an AI provider in the app settings."
             )
 
         logger.info("All startup checks passed")

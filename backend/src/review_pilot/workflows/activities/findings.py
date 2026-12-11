@@ -136,7 +136,7 @@ async def review_files(
 
     names = ", ".join(sorted(p.rsplit("/", 1)[-1] for p in hunks))
     found, _ = await _run_stage(
-        get_agent(provider),
+        await get_agent(provider),
         ticket_uuid,
         f"reviewing {len(hunks)} file(s): {_snippet(names, 120)}",
         prompt,

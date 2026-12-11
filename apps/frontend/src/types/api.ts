@@ -161,7 +161,32 @@ export type AnalysisStatus = 'not_started' | 'pending' | 'running' | 'completed'
 
 export type FileAnalysisStatus = 'pending' | 'completed' | 'failed' | 'skipped';
 
-export type AnalysisProvider = 'claude' | 'copilot';
+export type AnalysisProvider = string;
+
+export type AIProviderKind = 'claude' | 'copilot' | 'custom';
+
+export interface AIProviderConfig {
+  key: string;
+  name: string;
+  kind: AIProviderKind;
+  command: string;
+  env: Record<string, string>;
+  builtin: boolean;
+  available: boolean;
+}
+
+export interface AIProviderInput {
+  name: string;
+  kind: AIProviderKind;
+  command: string;
+  env: Record<string, string>;
+}
+
+export interface AIProviderTestResult {
+  ok: boolean;
+  output: string | null;
+  error: string | null;
+}
 
 export interface AnalysisLogLine {
   id: number;

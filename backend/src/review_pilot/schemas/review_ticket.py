@@ -1,4 +1,4 @@
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from datetime import datetime
 from uuid import UUID
 from pydantic import BaseModel, Field
@@ -6,6 +6,7 @@ from review_pilot.schemas.pr_commit import PRCommitResponse
 
 
 Priority = Literal["P0", "P1", "P2", "P3", "P4"]
+ProviderKey = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,47}$")]
 
 
 class ReviewTicketCreate(BaseModel):
@@ -60,7 +61,7 @@ class ReviewTicketDetailResponse(ReviewTicketResponse):
 
 class AnalyzeRequest(BaseModel):
     failed_only: bool = False
-    provider: Literal["claude", "copilot"] = "claude"
+    provider: ProviderKey = "claude"
 
 
 class AnalysisLogLine(BaseModel):
@@ -73,7 +74,7 @@ class AnalysisLogLine(BaseModel):
 
 
 class UnderstandRequest(BaseModel):
-    provider: Literal["claude", "copilot"] = "claude"
+    provider: ProviderKey = "claude"
     local_path: str | None = None
     confirmed: bool = False
     recheck: bool = False
@@ -110,7 +111,7 @@ class ReviewStepUpdate(BaseModel):
 
 
 class FindingsRequest(BaseModel):
-    provider: Literal["claude", "copilot"] = "claude"
+    provider: ProviderKey = "claude"
     local_path: str | None = None
     mode: Literal["per_file", "grouped"] = "grouped"
     confirmed: bool = False

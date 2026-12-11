@@ -6,6 +6,7 @@ import { useReviewComments } from '../../hooks/useReviewComments';
 import { useTicketDetail } from '../../hooks/useTicketDetail';
 import { apiClient } from '../../services/api';
 import { AnalysisProvider, ChangedFile, Evidence, FileSort, Finding, ReviewStep } from '../../types/api';
+import { ProviderSelect } from './ProviderSelect';
 import { CommitList } from './CommitList';
 import { DiffFocus } from './DiffViewer';
 import { LazyDiff } from './LazyDiff';
@@ -416,17 +417,12 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
                 </h3>
                 {canAnalyze && (
                   <div className="flex items-center gap-2">
-                    <select
-                      aria-label="AI provider"
+                    <ProviderSelect
+                      label="AI provider"
                       value={provider}
-                      onChange={(e) =>
-                        setProvider(e.target.value as AnalysisProvider)
-                      }
+                      onChange={setProvider}
                       className="text-sm border border-slate-300 rounded px-2 py-1"
-                    >
-                      <option value="claude">Claude</option>
-                      <option value="copilot">Copilot</option>
-                    </select>
+                    />
                     <button
                       type="button"
                       onClick={() => handleAnalyze(false)}

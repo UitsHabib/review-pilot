@@ -1,4 +1,7 @@
 import {
+  AIProviderConfig,
+  AIProviderInput,
+  AIProviderTestResult,
   AIUsage,
   AnalysisLogLine,
   AnalysisProvider,
@@ -189,6 +192,32 @@ class APIClient {
 
   async deleteReviewTicket(id: string): Promise<void> {
     await this.request<void>(`/review-tickets/${id}`, { method: 'DELETE' });
+  }
+
+  async listAiProviders(): Promise<AIProviderConfig[]> {
+    return this.request<AIProviderConfig[]>('/ai-providers');
+  }
+
+  async createAiProvider(input: AIProviderInput): Promise<AIProviderConfig> {
+    return this.request<AIProviderConfig>('/ai-providers', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  async updateAiProvider(key: string, input: AIProviderInput): Promise<AIProviderConfig> {
+    return this.request<AIProviderConfig>(`/ai-providers/${key}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  }
+
+  async deleteAiProvider(key: string): Promise<void> {
+    await this.request<void>(`/ai-providers/${key}`, { method: 'DELETE' });
+  }
+
+  async testAiProvider(key: string): Promise<AIProviderTestResult> {
+    return this.request<AIProviderTestResult>(`/ai-providers/${key}/test`, { method: 'POST' });
   }
 
   async deleteComment(id: string, commentId: string): Promise<void> {

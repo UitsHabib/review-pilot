@@ -244,7 +244,7 @@ async def understand_intent(ticket_id: str, provider: str, worktree: str | None)
         )
 
     intent, error = await _run_stage(
-        get_agent(provider), ticket_uuid, "working out why this PR exists", prompt, parse_intent, worktree
+        await get_agent(provider), ticket_uuid, "working out why this PR exists", prompt, parse_intent, worktree
     )
     if intent is None:
         return error or AnalysisErrorCode.UNKNOWN.value
@@ -315,7 +315,7 @@ async def understand_files(
 
     names = ", ".join(sorted(p.rsplit("/", 1)[-1] for p in allowed))
     roles, _ = await _run_stage(
-        get_agent(provider),
+        await get_agent(provider),
         ticket_uuid,
         f"explaining {len(allowed)} file(s): {_snippet(names, 120)}",
         prompt,
@@ -372,7 +372,7 @@ async def understand_coverage(ticket_id: str, provider: str, worktree: str | Non
         return AnalysisErrorCode.UNKNOWN.value
     ids = {e["id"] for e in expectations}
     coverage, error = await _run_stage(
-        get_agent(provider),
+        await get_agent(provider),
         ticket_uuid,
         "checking the change against the expected behaviour",
         prompt,
@@ -440,7 +440,7 @@ async def plan_review_path(ticket_id: str, provider: str, worktree: str | None) 
         hunks = _hunks_by_path(files)
 
     steps, error = await _run_stage(
-        get_agent(provider),
+        await get_agent(provider),
         ticket_uuid,
         "planning the review order",
         prompt,

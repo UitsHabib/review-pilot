@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 from typing import Optional
 from dataclasses import dataclass
 
@@ -19,21 +20,32 @@ class SubprocessManager:
         cmd: list[str],
         timeout: int = 300,
         cwd: Optional[str] = None,
+        env: Optional[dict[str, str]] = None,
+        stdin_text: Optional[str] = None,
     ) -> ProcessResult:
-        """Run command asynchronously with timeout and proper cleanup."""
+        """Run command asynchronously with timeout and proper cleanup.
+
+        `env` is merged over the current environment; `stdin_text` is piped to the process.
+        """
         if not isinstance(cmd, list) or not cmd:
             raise ValueError("Command must be a non-empty list")
 
+        process = None
         try:
             process = await asyncio.create_subprocess_exec(
                 *cmd,
+                stdin=asyncio.subprocess.PIPE if stdin_text is not None else None,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 cwd=cwd,
+                env={**os.environ, **env} if env else None,
             )
 
             stdout, stderr = await asyncio.wait_for(
-                process.communicate(), timeout=timeout
+                process.communicate(
+                    stdin_text.encode("utf-8") if stdin_text is not None else None
+                ),
+                timeout=timeout,
             )
 
             return ProcessResult(
