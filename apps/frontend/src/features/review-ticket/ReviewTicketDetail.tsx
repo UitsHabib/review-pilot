@@ -27,13 +27,15 @@ import {
 import { ReviewCommentsApi, ReviewCommentsContext, SubmitReviewBar } from './comments';
 import { FindingsPanel, FindingsSection, hasFindingsResults, isFindingsActive } from './findings';
 import { ingestionErrorMessage, ingestionLabel } from './ingestion';
+import { PrioritySelect } from './PrioritySelect';
+import { Markdown } from './markdown';
 import { UsagePanel } from './usage';
 
 interface ReviewTicketDetailProps {
   ticketId: string;
 }
 
-type TabId = 'description' | 'understanding' | 'review' | 'commits' | 'files';
+type TabId = 'description' | 'understanding' | 'analysis' | 'review' | 'commits' | 'files';
 
 const SORT_OPTIONS: { value: FileSort; label: string }[] = [
   { value: 'path', label: 'Path' },
@@ -43,9 +45,10 @@ const SORT_OPTIONS: { value: FileSort; label: string }[] = [
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'description', label: 'Description' },
-  { id: 'understanding', label: 'Understanding' },
-  { id: 'review', label: 'Review' },
   { id: 'commits', label: 'Commits' },
+  { id: 'understanding', label: 'Understanding' },
+  { id: 'analysis', label: 'Risk & analysis' },
+  { id: 'review', label: 'Review' },
   { id: 'files', label: 'Files changed' },
 ];
 
@@ -202,6 +205,8 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
 
   const analyzing = isAnalysisActive(ticket);
   const analysisReady = hasAnalysisResults(ticket);
+  // PR templates carry <!-- hidden instructions --> that GitHub doesn't display either.
+  const description = (ticket.description ?? '').replace(/<!--[\s\S]*?-->/g, '').trim();
   const understandingReady = hasUnderstandingResults(ticket);
   const canAnalyze = ticket.ingestion_status === 'completed' && !analyzing;
   const effectiveSort: FileSort = analysisReady ? sort : 'path';
@@ -309,45 +314,51 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
           aria-labelledby="tab-description"
           className="space-y-6"
         >
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-4 rounded-card border border-line bg-surface p-4 shadow-sm">
             <div>
-              <h3 className="text-sm font-medium text-slate-700 mb-1">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle mb-1">
                 Author
               </h3>
-              <p className="text-slate-900">{ticket.author || '—'}</p>
+              <p className="text-sm font-medium text-ink">{ticket.author || '—'}</p>
             </div>
             <div>
-              <h3 className="text-sm font-medium text-slate-700 mb-1">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle mb-1">
                 Repository
               </h3>
-              <p className="text-slate-900">{ticket.repository}</p>
+              <p className="text-sm font-medium text-ink">{ticket.repository}</p>
             </div>
             <div>
-              <h3 className="text-sm font-medium text-slate-700 mb-1">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle mb-1">
                 Status
               </h3>
-              <p className="text-slate-900 capitalize">{ticket.status}</p>
+              <p className="text-sm font-medium text-ink capitalize">{ticket.status}</p>
             </div>
             <div>
-              <h3 className="text-sm font-medium text-slate-700 mb-1">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle mb-1">
                 Priority
               </h3>
-              <p className="text-slate-900 capitalize">{ticket.priority}</p>
+              <PrioritySelect
+                value={ticket.priority}
+                onChange={async (priority) => {
+                  await apiClient.updateTicketPriority(ticketId, priority);
+                  await mutate();
+                }}
+              />
             </div>
             <div>
-              <h3 className="text-sm font-medium text-slate-700 mb-1">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle mb-1">
                 Created
               </h3>
-              <p className="text-slate-900">
+              <p className="text-sm font-medium text-ink">
                 {new Date(ticket.created_at).toLocaleString()}
               </p>
             </div>
             {ticket.additions !== null && ticket.deletions !== null && (
               <div>
-                <h3 className="text-sm font-medium text-slate-700 mb-1">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle mb-1">
                   Changes
                 </h3>
-                <p className="font-mono">
+                <p className="text-sm font-semibold tabular-nums">
                   <span className="text-green-700">+{ticket.additions}</span>{' '}
                   <span className="text-red-700">-{ticket.deletions}</span>
                 </p>
@@ -355,18 +366,50 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
             )}
             {ticket.completed_at && (
               <div>
-                <h3 className="text-sm font-medium text-slate-700 mb-1">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle mb-1">
                   Completed
                 </h3>
-                <p className="text-slate-900">
+                <p className="text-sm font-medium text-ink">
                   {new Date(ticket.completed_at).toLocaleString()}
                 </p>
               </div>
             )}
           </div>
 
+          <div className="border-t pt-4">
+            <h3 className="text-lg font-semibold text-slate-900 mb-2">
+              Description
+            </h3>
+            {description ? (
+              <Markdown html>{description}</Markdown>
+            ) : (
+              <p className="text-sm text-slate-600">No description provided.</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'understanding' && (
+        <div role="tabpanel" aria-labelledby="tab-understanding">
+          {ticket.ingestion_status === 'completed' ? (
+            <UnderstandingSection
+              ticket={ticket}
+              lines={understandingNow || hasUnderstandingRun ? logLines : []}
+              files={files}
+              onChanged={mutate}
+              onOpenEvidence={handleOpenEvidence}
+              onSelectStep={handleSelectStep}
+            />
+          ) : (
+            <p className="text-sm text-slate-600">Available once the PR has been imported.</p>
+          )}
+        </div>
+      )}
+
+      {tab === 'analysis' && (
+        <div role="tabpanel" aria-labelledby="tab-analysis">
           {ticket.ingestion_status === 'completed' && (
-            <div className="border-t pt-4 space-y-3">
+            <div className="space-y-3">
               <div className="flex items-center justify-between gap-4">
                 <h3 className="text-lg font-semibold text-slate-900">
                   Risk &amp; importance analysis
@@ -433,34 +476,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
               )}
             </div>
           )}
-
-          <div className="border-t pt-4">
-            <h3 className="text-lg font-semibold text-slate-900 mb-2">
-              Description
-            </h3>
-            {ticket.description ? (
-              <p className="text-sm text-slate-800 whitespace-pre-wrap">
-                {ticket.description}
-              </p>
-            ) : (
-              <p className="text-sm text-slate-600">No description provided.</p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {tab === 'understanding' && (
-        <div role="tabpanel" aria-labelledby="tab-understanding">
-          {ticket.ingestion_status === 'completed' ? (
-            <UnderstandingSection
-              ticket={ticket}
-              lines={understandingNow || hasUnderstandingRun ? logLines : []}
-              files={files}
-              onChanged={mutate}
-              onOpenEvidence={handleOpenEvidence}
-              onSelectStep={handleSelectStep}
-            />
-          ) : (
+          {ticket.ingestion_status !== 'completed' && (
             <p className="text-sm text-slate-600">Available once the PR has been imported.</p>
           )}
         </div>

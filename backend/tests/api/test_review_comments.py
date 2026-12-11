@@ -88,3 +88,17 @@ def test_build_review_payload_uses_right_side_and_ranges() -> None:
     single, multi = payload["comments"]  # type: ignore[misc]
     assert single == {"path": "a.py", "line": 2, "side": "RIGHT", "body": "one"}
     assert multi["start_line"] == 4 and multi["line"] == 6 and multi["start_side"] == "RIGHT"
+
+
+async def test_delete_ticket_removes_it_and_its_comments(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any  # noqa: F811
+) -> None:
+    ticket_id = await _ready_ticket(api, async_db_session)
+    await api.post(
+        f"/review-tickets/{ticket_id}/comments",
+        json={"file_path": "a.py", "start_line": 1, "end_line": 1, "body": "x"},
+    )
+
+    assert (await api.delete(f"/review-tickets/{ticket_id}")).status_code == 204
+    assert (await api.get(f"/review-tickets/{ticket_id}")).status_code == 404
+    assert (await api.delete(f"/review-tickets/{ticket_id}")).status_code == 404

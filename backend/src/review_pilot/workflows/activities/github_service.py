@@ -47,6 +47,7 @@ class GitHubPRMetadata:
     additions: int = 0
     deletions: int = 0
     head_sha: str = ""
+    merged_at: str | None = None
     commits: list[PRCommitData] = field(default_factory=list)
 
 
@@ -191,7 +192,7 @@ async def fetch_pr_metadata(pr_url: str) -> GitHubPRMetadata:
             "view",
             pr_url,
             "--json",
-            "title,body,author,number,additions,deletions,headRefOid,commits",
+            "title,body,author,number,additions,deletions,headRefOid,commits,mergedAt",
         ]
     )
     try:
@@ -215,6 +216,7 @@ async def fetch_pr_metadata(pr_url: str) -> GitHubPRMetadata:
         additions=data.get("additions") or 0,
         deletions=data.get("deletions") or 0,
         head_sha=data.get("headRefOid") or "",
+        merged_at=data.get("mergedAt") or None,
         commits=commits,
     )
 

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import useSWR from 'swr';
 import { apiClient } from '../services/api';
 import { ChangedFile, FileSort, ReviewTicketDetail } from '../types/api';
@@ -26,6 +27,7 @@ export function isFindingRunning(ticket: ReviewTicketDetail): boolean {
 
 export function useTicketDetail(ticketId: string, sort: FileSort = 'path') {
   const ticketKey = `/review-tickets/${ticketId}`;
+  const [pollMs, setPollMs] = useState(0);
   const {
     data: ticket,
     error,
@@ -34,11 +36,16 @@ export function useTicketDetail(ticketId: string, sort: FileSort = 'path') {
   } = useSWR<ReviewTicketDetail>(ticketKey, () => apiClient.getReviewTicket(ticketId), {
     revalidateOnFocus: false,
     dedupingInterval: 1000,
-    refreshInterval: (latest) =>
-      latest && (isIngesting(latest.ingestion_status) || isAnalyzing(latest) || isUnderstanding(latest) || isFindingRunning(latest))
-        ? POLL_INTERVAL_MS
-        : 0,
+    refreshInterval: pollMs,
   });
+
+  // SWR only starts polling when the interval value changes, so track it as state.
+  useEffect(() => {
+    const active =
+      ticket &&
+      (isIngesting(ticket.ingestion_status) || isAnalyzing(ticket) || isUnderstanding(ticket) || isFindingRunning(ticket));
+    setPollMs(active ? POLL_INTERVAL_MS : 0);
+  }, [ticket]);
 
   // Status and sort are part of the key so files reload when ingestion or analysis
   // finishes and when the sort changes; they also refresh while analysis is running.

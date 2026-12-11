@@ -1,5 +1,7 @@
 import { ReactNode, useRef, useState } from 'react';
 import ReactMarkdown, { Components } from 'react-markdown';
+import rehypeRaw from 'rehype-raw';
+import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 
 const COMPONENTS: Components = {
@@ -20,16 +22,24 @@ const COMPONENTS: Components = {
   code: ({ children, className }) => (
     <code className={`font-mono text-[0.85em] ${className ?? 'rounded bg-slate-100 px-1'}`}>{children}</code>
   ),
+  img: ({ src, alt }) => <img src={src} alt={alt ?? ''} className="my-2 max-w-full rounded border border-slate-200" />,
+  hr: () => <hr className="my-3 border-slate-200" />,
+  table: ({ children }) => (
+    <div className="my-2 overflow-x-auto"><table className="border-collapse text-sm">{children}</table></div>
+  ),
+  th: ({ children }) => <th className="border border-slate-300 bg-slate-50 px-2 py-1 text-left font-semibold">{children}</th>,
+  td: ({ children }) => <td className="border border-slate-300 px-2 py-1">{children}</td>,
+  input: ({ type, checked }) => <input type={type} checked={checked} disabled readOnly className="mr-1.5 align-middle" />,
   h1: ({ children }) => <h3 className="mt-2 text-base font-bold">{children}</h3>,
   h2: ({ children }) => <h3 className="mt-2 text-base font-bold">{children}</h3>,
   h3: ({ children }) => <h3 className="mt-2 text-sm font-bold">{children}</h3>,
 };
 
-// react-markdown does not render raw HTML, so comment text cannot inject markup.
-export function Markdown({ children }: { children: string }) {
+// Raw HTML is ignored by default (comments); `html` opts in to sanitised HTML for PR descriptions (<sub>, <details>).
+export function Markdown({ children, html = false }: { children: string; html?: boolean }) {
   return (
     <div className="text-sm text-slate-900 break-words">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={html ? [rehypeRaw, rehypeSanitize] : []} components={COMPONENTS}>
         {children}
       </ReactMarkdown>
     </div>

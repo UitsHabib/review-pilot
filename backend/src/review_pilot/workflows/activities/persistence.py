@@ -70,6 +70,11 @@ async def persist_metadata(ticket_id: str, metadata: GitHubPRMetadata) -> None:
         ticket.additions = metadata.additions
         ticket.deletions = metadata.deletions
         ticket.head_sha = metadata.head_sha
+        if metadata.merged_at:
+            # A merged PR needs no further review.
+            ticket.status = ReviewTicketStatus.COMPLETED
+            if ticket.completed_at is None:
+                ticket.completed_at = datetime.utcnow()
 
         await PRCommitRepository(session).replace_commits(
             ticket_uuid,

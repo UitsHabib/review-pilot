@@ -37,7 +37,7 @@ describe('API Client', () => {
           id: mockTicketId,
           pr_url: 'https://github.com/owner/repo/pull/123',
           status: 'not-started',
-          priority: 'standard',
+          priority: 'P2',
           created_at: new Date().toISOString(),
         }),
       } as Response)

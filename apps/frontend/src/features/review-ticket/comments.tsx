@@ -210,7 +210,7 @@ export function SubmitReviewBar({
         }}
         className={`${PRIMARY} ml-auto`}
       >
-        Request changes{pending > 0 ? ` (${pending})` : ''}
+        Submit review{pending > 0 ? ` (${pending})` : ''}
       </button>
 
       {open && (

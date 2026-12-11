@@ -3,16 +3,11 @@ import { ReviewTicketList } from '../features/review-ticket/ReviewTicketList';
 
 export function Layout() {
   return (
-    <div className="flex flex-col min-h-screen bg-slate-50">
+    <div className="flex min-h-screen flex-col bg-page">
       <Header />
-      <main className="flex-1 max-w-[1920px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
+      <main className="mx-auto w-full max-w-[1920px] flex-1 px-4 pb-12 pt-6 sm:px-6 sm:pt-7">
         <ReviewTicketList />
       </main>
-      <footer className="bg-slate-100 border-t border-slate-200 py-4">
-        <div className="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 text-center text-sm text-slate-600">
-          <p>&copy; 2024 ReviewPilot. All rights reserved.</p>
-        </div>
-      </footer>
     </div>
   );
 }

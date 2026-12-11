@@ -86,7 +86,7 @@ describe('submit review', () => {
     const onSubmitted = vi.fn().mockResolvedValue(undefined);
     render(<SubmitReviewBar ticketId="t1" prNumber={346} comments={[comment()]} onSubmitted={onSubmitted} />);
 
-    fireEvent.click(screen.getByText(/^Request changes/));
+    fireEvent.click(screen.getByText(/^Submit review/));
     expect(screen.getByText(/Are you sure\?/).textContent).toContain('pull request #346');
     expect(apiClient.submitReview).not.toHaveBeenCalled();
 
@@ -108,7 +108,7 @@ describe('submit review', () => {
     vi.mocked(apiClient.submitReview).mockRejectedValue(new Error('Cannot request changes on your own PR'));
     render(<SubmitReviewBar ticketId="t1" prNumber={1} comments={[comment()]} onSubmitted={vi.fn()} />);
 
-    fireEvent.click(screen.getByText(/^Request changes/));
+    fireEvent.click(screen.getByText(/^Submit review/));
     fireEvent.click(screen.getByText('Yes, request changes on GitHub'));
 
     expect((await screen.findByRole('alert')).textContent).toContain('own PR');

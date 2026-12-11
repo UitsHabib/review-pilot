@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import { Header } from '../components/Header';
 import { ReviewProvider } from '../context/ReviewContext';
@@ -9,7 +9,7 @@ import { apiClient } from '../services/api';
 import { makeTicket } from './fixtures';
 
 vi.mock('../services/api', () => ({
-  apiClient: { listReviewTickets: vi.fn(), createReviewTicket: vi.fn() },
+  apiClient: { listReviewTickets: vi.fn(), createReviewTicket: vi.fn(), deleteReviewTicket: vi.fn(), updateTicketPriority: vi.fn() },
 }));
 
 const listReviewTickets = vi.mocked(apiClient.listReviewTickets);
@@ -125,5 +125,46 @@ describe('listPollInterval', () => {
       listPollInterval([makeTicket(), makeTicket({ id: 't2', ingestion_status: 'failed' })])
     ).toBe(0);
     expect(listPollInterval(undefined)).toBe(0);
+  });
+});
+
+describe('Deleting tickets', () => {
+  it('asks for confirmation and only deletes after confirming', async () => {
+    const ticket = makeTicket({ title: 'My PR' });
+    listReviewTickets.mockResolvedValue([ticket]);
+    vi.mocked(apiClient.deleteReviewTicket).mockResolvedValue(undefined);
+    renderList();
+
+    expect(screen.queryByLabelText('Delete ticket My PR')).toBeNull();
+    fireEvent.click(await screen.findByLabelText('Actions for My PR'));
+    fireEvent.click(screen.getByLabelText('Delete ticket My PR'));
+    expect(screen.getByRole('dialog')).toBeDefined();
+    expect(apiClient.deleteReviewTicket).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(apiClient.deleteReviewTicket).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText('Actions for My PR'));
+    fireEvent.click(screen.getByLabelText('Delete ticket My PR'));
+    listReviewTickets.mockResolvedValue([]);
+    fireEvent.click(screen.getByText('Yes, delete'));
+    await waitFor(() => expect(apiClient.deleteReviewTicket).toHaveBeenCalledWith(ticket.id));
+    await screen.findByText(/No review tickets yet/);
+  });
+});
+
+describe('Priority', () => {
+  it('lets the user pick P0-P4 without opening the ticket', async () => {
+    const ticket = makeTicket();
+    listReviewTickets.mockResolvedValue([ticket]);
+    vi.mocked(apiClient.updateTicketPriority).mockResolvedValue({ ...ticket, priority: 'P0' });
+    renderList();
+
+    const select = (await screen.findByLabelText('Priority')) as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(['P0', 'P1', 'P2', 'P3', 'P4']);
+
+    fireEvent.change(select, { target: { value: 'P0' } });
+    await waitFor(() => expect(apiClient.updateTicketPriority).toHaveBeenCalledWith(ticket.id, 'P0'));
   });
 });

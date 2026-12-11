@@ -1,3 +1,5 @@
+export type TicketPriority = 'P0' | 'P1' | 'P2' | 'P3' | 'P4';
+
 export interface HealthCheckResponse {
   status: string;
   timestamp: string;
@@ -11,7 +13,7 @@ export interface ReviewTicket {
   title: string;
   author: string;
   status: 'not-started' | 'understanding' | 'reviewing' | 'waiting' | 'completed';
-  priority: 'urgent' | 'high' | 'standard' | 'low';
+  priority: TicketPriority;
   created_at: string;
   started_at: string | null;
   completed_at: string | null;
@@ -185,7 +187,7 @@ export interface ReviewTicketDetail extends ReviewTicket {
 
 export interface ReviewTicketCreate {
   pr_url: string;
-  priority?: 'urgent' | 'high' | 'standard' | 'low';
+  priority?: TicketPriority;
 }
 
 export interface FileReview {

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,6 +8,7 @@ from review_pilot.core.logging import setup_logging
 from review_pilot.core.exceptions import register_exception_handlers
 from review_pilot.providers.ai import subprocess_manager
 from review_pilot.api.routes import health, review_comments, review_tickets
+from review_pilot.services.merge_sync import run_merge_sync_loop
 from review_pilot.workflows import temporal_client
 
 logger = logging.getLogger(__name__)
@@ -85,11 +87,15 @@ def create_app() -> FastAPI:
             )
 
         logger.info("All startup checks passed")
+        app.state.merge_sync = asyncio.create_task(run_merge_sync_loop())
 
     @app.on_event("shutdown")
     async def shutdown() -> None:
         """Cleanup on shutdown."""
         logger.info("Application shutting down")
+        task = getattr(app.state, "merge_sync", None)
+        if task is not None:
+            task.cancel()
         await temporal_client.disconnect()
 
     return app

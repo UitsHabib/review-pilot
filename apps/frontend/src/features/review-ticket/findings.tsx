@@ -1,5 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { ApiError, apiClient } from '../../services/api';
+import { Markdown } from './markdown';
 import {
   AnalysisLogLine,
   AnalysisProvider,
@@ -98,29 +99,34 @@ export function FindingCallout({
   return (
     <div
       data-testid={`callout-${f.id}`}
-      className={`px-3 py-2 space-y-1 text-sm ${active ? 'bg-amber-100 ring-2 ring-inset ring-amber-400' : ''}`}
+      className={`my-1 mx-2 overflow-hidden rounded-md border bg-white text-sm ${
+        active ? 'border-amber-400 ring-2 ring-amber-300' : 'border-slate-300'
+      }`}
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-[#f6f8fa] px-3 py-2">
+        <span className="rounded-full bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white">AI review</span>
         <SeverityBadge severity={f.severity} />
         <span className="text-xs text-slate-600">{CATEGORY_LABEL[f.category]}</span>
-        <span className="font-semibold text-slate-900">{f.title}</span>
         {active && highlighted ? (
-          <button type="button" onClick={onClear} className="ml-auto text-xs underline text-blue-700">
+          <button type="button" onClick={onClear} className="ml-auto text-xs font-medium text-blue-700 hover:underline">
             Remove highlight
           </button>
         ) : (
-          <button type="button" onClick={() => onJump(f)} className="ml-auto text-xs underline text-blue-700">
+          <button type="button" onClick={() => onJump(f)} className="ml-auto text-xs font-medium text-blue-700 hover:underline">
             Highlight {lineLabel(f)}
           </button>
         )}
       </div>
-      <p className="text-slate-900 whitespace-pre-wrap">{f.description}</p>
-      {f.suggestion && (
-        <p className="text-slate-900">
-          <span className="font-semibold">Suggested fix: </span>
-          {f.suggestion}
-        </p>
-      )}
+      <div className="space-y-2 px-3 py-2">
+        <p className="font-semibold text-slate-900">{f.title}</p>
+        <Markdown>{f.description}</Markdown>
+        {f.suggestion && (
+          <div className="rounded-md border border-green-200 bg-green-50 px-3 py-2">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-green-800">Suggested fix</p>
+            <Markdown>{f.suggestion}</Markdown>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

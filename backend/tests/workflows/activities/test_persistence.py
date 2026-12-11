@@ -21,6 +21,7 @@ from review_pilot.workflows.activities.github_service import (
     PRCommitData,
     persist_files,
 )
+from review_pilot.services import merge_sync
 from review_pilot.workflows.activities.persistence import persist_metadata, update_status
 
 PR_URL = "https://github.com/owner/repo/pull/1"
@@ -140,6 +141,51 @@ async def test_persist_metadata_is_idempotent(
     assert (loaded.title, loaded.github_pr_id, loaded.head_sha) == ("Title", 42, "abc")
     assert (loaded.additions, loaded.deletions, loaded.description) == (5, 1, "desc")
     assert await _count(async_session_factory, PRCommit) == 2
+
+
+async def test_persist_metadata_completes_merged_pr(
+    async_session_factory: Any, ticket: ReviewTicket
+) -> None:
+    metadata = GitHubPRMetadata(
+        title="T", author="a", pr_number=1, repository="o/r", merged_at="2026-01-01T00:00:00Z"
+    )
+
+    await persist_metadata(str(ticket.id), metadata)
+
+    loaded = await _reload(async_session_factory, ticket)
+    assert loaded.status == ReviewTicketStatus.COMPLETED
+    assert loaded.completed_at is not None
+
+
+async def test_sync_merged_tickets_completes_only_merged(
+    async_session_factory: Any, ticket: ReviewTicket
+) -> None:
+    async with async_session_factory() as session:
+        row = await session.get(ReviewTicket, ticket.id)
+        assert row is not None
+        row.ingestion_status = IngestionStatus.COMPLETED
+        await session.commit()
+
+    async def merged(url: str) -> bool:
+        return True
+
+    async def open_pr(url: str) -> bool:
+        return False
+
+    with (
+        patch.object(merge_sync, "AsyncSessionLocal", async_session_factory),
+        patch.object(merge_sync, "_is_merged", open_pr),
+    ):
+        assert await merge_sync.sync_merged_tickets() == 0
+    assert (await _reload(async_session_factory, ticket)).status != ReviewTicketStatus.COMPLETED
+
+    with (
+        patch.object(merge_sync, "AsyncSessionLocal", async_session_factory),
+        patch.object(merge_sync, "_is_merged", merged),
+    ):
+        assert await merge_sync.sync_merged_tickets() == 1
+    loaded = await _reload(async_session_factory, ticket)
+    assert loaded.status == ReviewTicketStatus.COMPLETED and loaded.completed_at is not None
 
 
 class _Gh:

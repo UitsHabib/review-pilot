@@ -1,7 +1,7 @@
 from typing import Any, Literal
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import case, func, select
+from sqlalchemy import case, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from review_pilot.core.exceptions import IngestionErrorCode
@@ -16,6 +16,7 @@ from review_pilot.models import (
     ReviewFinding,
     ReviewStep,
     ReviewTicket,
+    ReviewTicketPriority,
     ReviewTicketStatus,
 )
 from review_pilot.repositories import (
@@ -42,6 +43,7 @@ from review_pilot.schemas import (
     FileReviewResponse,
     PRCommitResponse,
     ReviewTicketCreate,
+    ReviewTicketUpdate,
     ReviewTicketDetailResponse,
     ReviewTicketListItem,
     ReviewTicketResponse,
@@ -106,7 +108,7 @@ async def create_review_ticket(
         title="",
         author="",
         status=ReviewTicketStatus.NOT_STARTED.value,
-        priority=ticket_create.priority or "standard",
+        priority=ticket_create.priority,
         ingestion_status=IngestionStatus.PENDING,
     )
     await db.commit()
@@ -535,6 +537,31 @@ async def get_review_ticket(
         analysis_total=files_count or 0,
         analysis_done=analysis_done or 0,
     )
+
+
+@router.patch("/{ticket_id}", response_model=ReviewTicketResponse)
+async def update_review_ticket(
+    ticket_id: UUID,
+    update: ReviewTicketUpdate,
+    db: AsyncSession = Depends(get_db),
+) -> ReviewTicketResponse:
+    """Set the ticket's priority (P0 is the most urgent, P4 the least)."""
+    ticket = await _get_ticket_or_404(db, ticket_id)
+    ticket.priority = ReviewTicketPriority(update.priority)
+    await db.commit()
+    await db.refresh(ticket)
+    return ReviewTicketResponse.model_validate(ticket)
+
+
+@router.delete("/{ticket_id}", status_code=204)
+async def delete_review_ticket(
+    ticket_id: UUID,
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Delete a ticket; its files, findings, comments and logs go with it (DB cascade)."""
+    await _get_ticket_or_404(db, ticket_id)
+    await db.execute(delete(ReviewTicket).where(ReviewTicket.id == ticket_id))
+    await db.commit()
 
 
 @router.get("/{ticket_id}/files", response_model=list[FileReviewResponse])

@@ -60,10 +60,10 @@ async def _create(api: httpx.AsyncClient, url: str = PR_URL, **extra: Any) -> di
 
 
 async def test_create_review_ticket_success(api: httpx.AsyncClient, temporal: MagicMock) -> None:
-    data = await _create(api, priority="high")
+    data = await _create(api, priority="P1")
 
     assert data["pr_url"] == PR_URL
-    assert data["priority"] == "high"
+    assert data["priority"] == "P1"
     assert data["status"] == "not-started"
     assert data["ingestion_status"] == "pending"
     assert data["repository"] == "owner/repo"
@@ -99,8 +99,8 @@ async def test_create_missing_pr_url(api: httpx.AsyncClient) -> None:
 async def test_duplicate_returns_same_ticket_without_restart(
     api: httpx.AsyncClient, temporal: MagicMock
 ) -> None:
-    first = await _create(api, priority="high")
-    second = await _create(api, url=PR_URL + "/?tab=files#diff", priority="low")
+    first = await _create(api, priority="P1")
+    second = await _create(api, url=PR_URL + "/?tab=files#diff", priority="P4")
 
     assert second["id"] == first["id"]
     assert temporal.start_pr_analysis_workflow.await_count == 1
@@ -630,3 +630,15 @@ async def test_list_includes_usage_per_ticket(
     assert usage["claude"]["cost_usd"] == 0.75 and usage["claude"]["calls"] == 2
     assert usage["copilot"]["aic"] == 3 and usage["copilot"]["cost_usd"] is None
     assert usage["incomplete"] is True
+
+
+async def test_update_priority(api: httpx.AsyncClient, temporal: MagicMock) -> None:
+    ticket = await _create(api)
+    assert ticket["priority"] == "P2"
+
+    updated = await api.patch(f"/review-tickets/{ticket['id']}", json={"priority": "P0"})
+    assert updated.status_code == 200
+    assert updated.json()["priority"] == "P0"
+    assert (await api.get(f"/review-tickets/{ticket['id']}")).json()["priority"] == "P0"
+
+    assert (await api.patch(f"/review-tickets/{ticket['id']}", json={"priority": "P9"})).status_code == 422

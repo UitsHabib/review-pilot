@@ -96,7 +96,8 @@ describe('ReviewTicketDetail', () => {
         })
       );
       renderDetail();
-
+      fireEvent.click(await screen.findByRole('tab', { name: /Risk & analysis/ }));
+      
       await screen.findByText('Analysing 12 of 48 files…');
       expect(screen.getByText('Adds billing.')).toBeDefined();
       expect(screen.getByText('Billing')).toBeDefined();
@@ -109,6 +110,7 @@ describe('ReviewTicketDetail', () => {
 
       await screen.findByText('Add feature');
       expect(screen.queryByLabelText('Sort by')).toBeNull();
+      fireEvent.click(await screen.findByRole('tab', { name: /Risk & analysis/ }));
       fireEvent.change(await screen.findByLabelText('AI provider'), {
         target: { value: 'copilot' },
       });
@@ -122,6 +124,7 @@ describe('ReviewTicketDetail', () => {
         { id: 1, message: '$ claude: analysing src/auth.py', created_at: '2024-01-01T00:00:00Z' },
       ]);
       renderDetail();
+      fireEvent.click(await screen.findByRole('tab', { name: /Risk & analysis/ }));
 
       const terminal = await screen.findByRole('log', { name: 'AI analysis output' });
       await waitFor(() => expect(terminal.textContent).toContain('$ claude: analysing src/auth.py'));
@@ -132,6 +135,7 @@ describe('ReviewTicketDetail', () => {
         makeDetail({ analysis_status: 'pending', analysis_total: 3 })
       );
       renderDetail();
+      fireEvent.click(await screen.findByRole('tab', { name: /Risk & analysis/ }));
 
       await screen.findByText('Summarising the change…');
     });

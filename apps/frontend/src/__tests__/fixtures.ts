@@ -9,7 +9,7 @@ export function makeTicket(overrides: Partial<ReviewTicket> = {}): ReviewTicket 
     title: 'Add feature',
     author: 'john',
     status: 'understanding',
-    priority: 'standard',
+    priority: 'P2',
     created_at: '2026-01-01T00:00:00Z',
     started_at: null,
     completed_at: null,

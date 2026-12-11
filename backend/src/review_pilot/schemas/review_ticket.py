@@ -5,9 +5,16 @@ from pydantic import BaseModel, Field
 from review_pilot.schemas.pr_commit import PRCommitResponse
 
 
+Priority = Literal["P0", "P1", "P2", "P3", "P4"]
+
+
 class ReviewTicketCreate(BaseModel):
     pr_url: str
-    priority: str | None = "standard"
+    priority: Priority = "P2"
+
+
+class ReviewTicketUpdate(BaseModel):
+    priority: Priority
 
 
 class ReviewTicketResponse(BaseModel):

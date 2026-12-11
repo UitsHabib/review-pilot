@@ -16,6 +16,7 @@ import {
   ReviewTicketDetail,
   SubmitReviewRequest,
   SubmitReviewResponse,
+  TicketPriority,
   UnderstandRequest,
 } from '../types/api';
 
@@ -177,6 +178,17 @@ class APIClient {
       method: 'PATCH',
       body: JSON.stringify({ body }),
     });
+  }
+
+  async updateTicketPriority(id: string, priority: TicketPriority): Promise<ReviewTicket> {
+    return this.request<ReviewTicket>(`/review-tickets/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ priority }),
+    });
+  }
+
+  async deleteReviewTicket(id: string): Promise<void> {
+    await this.request<void>(`/review-tickets/${id}`, { method: 'DELETE' });
   }
 
   async deleteComment(id: string, commentId: string): Promise<void> {

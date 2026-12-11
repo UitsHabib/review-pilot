@@ -1,16 +1,64 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useReviewTickets } from '../../hooks/useReviewTickets';
 import { useReview } from '../../context/ReviewContext';
 import { apiClient } from '../../services/api';
+import { ReviewTicket } from '../../types/api';
 import { ReviewTicketDetail } from './ReviewTicketDetail';
-import { ingestionErrorMessage, ingestionLabel } from './ingestion';
-import { usageSummary } from './usage';
+import { PRIORITIES } from './PrioritySelect';
+import { SkeletonCard, TicketCard } from './TicketCard';
+import { GROUP_TITLES, TicketGroup, ticketGroup } from './ticketStatus';
+
+const HEADING = 'm-0 text-xs font-semibold uppercase tracking-[0.08em] text-muted';
+const FIELD =
+  'min-h-11 rounded-control border border-line-strong bg-surface px-2.5 text-sm text-ink sm:h-10 sm:min-h-10';
+const GROUP_ORDER: TicketGroup[] = ['attention', 'running', 'open', 'completed'];
 
 export function ReviewTicketList() {
   const { tickets, isLoading, error, mutate } = useReviewTickets();
   const { state, dispatch } = useReview();
   const [prUrl, setPrUrl] = useState('');
   const [creating, setCreating] = useState(false);
+  const [query, setQuery] = useState('');
+  const [groupFilter, setGroupFilter] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState('');
+  const [toDelete, setToDelete] = useState<ReviewTicket | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return tickets.filter((t) => {
+      if (groupFilter && ticketGroup(t) !== groupFilter) return false;
+      if (priorityFilter && t.priority !== priorityFilter) return false;
+      if (!q) return true;
+      return [t.title, t.repository, t.author, t.pr_url, String(t.github_pr_id)]
+        .join(' ')
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [tickets, query, groupFilter, priorityFilter]);
+
+  const grouped = GROUP_ORDER.map((group) => ({
+    group,
+    items: filtered.filter((t) => ticketGroup(t) === group),
+  })).filter((g) => g.items.length > 0);
+  const activeCount = tickets.filter((t) => ticketGroup(t) !== 'completed').length;
+  const hasFilters = query.trim() !== '' || groupFilter !== '' || priorityFilter !== '';
+
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await apiClient.deleteReviewTicket(toDelete.id);
+      setToDelete(null);
+      await mutate();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Failed to delete ticket');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const handleCreateTicket = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,7 +84,7 @@ export function ReviewTicketList() {
       <div>
         <button
           onClick={() => dispatch({ type: 'CLEAR_SELECTED_TICKET' })}
-          className="mb-4 px-4 py-2 text-sm font-medium text-slate-700 hover:text-slate-900"
+          className="mb-4 min-h-9 rounded-control px-2 text-sm font-medium text-brand hover:underline"
         >
           ← Back to list
         </button>
@@ -46,130 +94,178 @@ export function ReviewTicketList() {
   }
 
   return (
-    <div className="space-y-6">
-      <form onSubmit={handleCreateTicket} className="bg-white p-6 rounded-lg shadow">
-        <label className="block text-sm font-medium text-slate-900 mb-2">
-          GitHub PR URL
-        </label>
-        <div className="flex gap-2">
-          <input
-            type="url"
-            value={prUrl}
-            onChange={(e) => setPrUrl(e.target.value)}
-            placeholder="https://github.com/owner/repo/pull/123"
-            className="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-500"
-            disabled={creating}
-          />
-          <button
-            type="submit"
-            disabled={creating || !prUrl.trim()}
-            className="px-6 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:bg-slate-400"
-          >
-            {creating ? 'Creating...' : 'Create Ticket'}
-          </button>
+    <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="m-0 text-[28px] font-bold leading-tight tracking-tight text-ink">Review tickets</h1>
+          <p className="mt-1.5 text-sm text-muted">
+            Paste a pull request, let the AI explain it, then review with confidence.
+          </p>
         </div>
+        {!isLoading && (
+          <span className="text-[13px] text-muted">
+            {activeCount} active · {tickets.length - activeCount} completed
+          </span>
+        )}
+      </div>
+
+      <form
+        onSubmit={handleCreateTicket}
+        aria-label="Create a ticket"
+        className="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3 shadow-[0_1px_2px_rgba(14,21,37,.04)] sm:flex-row sm:items-center sm:p-3.5"
+      >
+        <input
+          type="url"
+          aria-label="GitHub PR URL"
+          value={prUrl}
+          onChange={(e) => setPrUrl(e.target.value)}
+          placeholder="Paste a GitHub PR URL, e.g. https://github.com/owner/repo/pull/123"
+          className={`${FIELD} min-w-0 flex-1`}
+          disabled={creating}
+        />
+        <button
+          type="submit"
+          disabled={creating || !prUrl.trim()}
+          className="min-h-11 rounded-control bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-hover disabled:bg-slate-300 sm:h-10 sm:min-h-10"
+        >
+          {creating ? 'Creating...' : 'Create Ticket'}
+        </button>
       </form>
 
+      <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-center">
+        <input
+          type="search"
+          aria-label="Search tickets"
+          placeholder="Search by title, repo, author or PR number"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className={`${FIELD} min-w-0 flex-1`}
+        />
+        <select
+          aria-label="Filter by status"
+          value={groupFilter}
+          onChange={(e) => setGroupFilter(e.target.value)}
+          className={FIELD}
+        >
+          <option value="">All statuses</option>
+          {GROUP_ORDER.map((g) => (
+            <option key={g} value={g}>
+              {GROUP_TITLES[g]}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter by priority"
+          value={priorityFilter}
+          onChange={(e) => setPriorityFilter(e.target.value)}
+          className={FIELD}
+        >
+          <option value="">All priorities</option>
+          {PRIORITIES.map((p) => (
+            <option key={p.value} value={p.value}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+        {hasFilters && (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery('');
+              setGroupFilter('');
+              setPriorityFilter('');
+            }}
+            className="min-h-9 px-2 text-sm text-brand hover:underline"
+          >
+            Clear filters
+          </button>
+        )}
+      </div>
+
       {error && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700">
+        <div role="alert" className="break-words rounded-control border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
         </div>
       )}
 
       {isLoading && (
-        <div className="text-center py-8 text-slate-600">Loading tickets...</div>
+        <>
+          <span className="sr-only">Loading tickets...</span>
+          {[0, 1, 2].map((i) => (
+            <SkeletonCard key={i} />
+          ))}
+        </>
       )}
 
       {!isLoading && tickets.length === 0 && (
-        <div className="text-center py-8 text-slate-600">
-          No review tickets yet. Create one to get started!
+        <div className="flex flex-col items-center gap-3 rounded-card border-2 border-dashed border-slate-300 p-10 text-center text-sm text-muted">
+          No review tickets yet. Paste a PR URL above to get started!
         </div>
       )}
 
-      <div className="grid gap-4">
-        {tickets.map((ticket) => (
-          <div
-            key={ticket.id}
-            onClick={() => dispatch({ type: 'SELECT_TICKET', payload: ticket })}
-            className="bg-white p-6 rounded-lg shadow hover:shadow-lg cursor-pointer transition"
-          >
-            <div className="flex justify-between items-start mb-2">
-              <div>
-                <h3 className="text-lg font-semibold text-slate-900">
-                  {ticket.title ||
-                    (ticket.ingestion_status === 'pending' || ticket.ingestion_status === 'running'
-                      ? 'Fetching PR…'
-                      : 'Untitled')}
-                </h3>
-                <p className="text-sm text-slate-600">
-                  {ticket.repository ? `${ticket.repository} • ` : ''}
-                  {ticket.pr_url}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                {ticket.ingestion_status !== 'completed' && (
-                  <span
-                    data-testid="ingestion-badge"
-                    title={
-                      ticket.ingestion_status === 'failed'
-                        ? ingestionErrorMessage(ticket.ingestion_error)
-                        : undefined
-                    }
-                    className={`px-3 py-1 rounded-full text-sm font-medium ${
-                      ticket.ingestion_status === 'failed'
-                        ? 'bg-red-100 text-red-800'
-                        : 'bg-slate-100 text-slate-800'
-                    }`}
-                  >
-                    {ingestionLabel(ticket)}
-                  </span>
-                )}
-                <span
-                  className={`px-3 py-1 rounded-full text-sm font-medium ${
-                    ticket.status === 'completed'
-                      ? 'bg-green-100 text-green-800'
-                      : ticket.status === 'reviewing'
-                      ? 'bg-blue-100 text-blue-800'
-                      : 'bg-yellow-100 text-yellow-800'
-                  }`}
-                >
-                  {ticket.status}
-                </span>
-                <span
-                  className={`px-3 py-1 rounded-full text-sm font-medium ${
-                    ticket.priority === 'urgent'
-                      ? 'bg-red-100 text-red-800'
-                      : ticket.priority === 'high'
-                      ? 'bg-orange-100 text-orange-800'
-                      : 'bg-slate-100 text-slate-800'
-                  }`}
-                >
-                  {ticket.priority}
-                </span>
-              </div>
-            </div>
-            <p className="text-sm text-slate-600">
-              {ticket.author ? `By ${ticket.author} • ` : ''}
-              {new Date(ticket.created_at).toLocaleDateString()}
+      {!isLoading && tickets.length > 0 && filtered.length === 0 && (
+        <div className="rounded-card border-2 border-dashed border-slate-300 p-10 text-center text-sm text-muted">
+          No tickets match these filters.
+        </div>
+      )}
+
+      {grouped.map(({ group, items }) => (
+        <section key={group} className="flex flex-col gap-3">
+          <h2 className={HEADING}>
+            {GROUP_TITLES[group]} ({items.length})
+          </h2>
+          {items.map((ticket) => (
+            <TicketCard
+              key={ticket.id}
+              ticket={ticket}
+              onOpen={() => dispatch({ type: 'SELECT_TICKET', payload: ticket })}
+              onDelete={() => {
+                setDeleteError(null);
+                setToDelete(ticket);
+              }}
+              onPriority={async (priority) => {
+                await apiClient.updateTicketPriority(ticket.id, priority);
+                await mutate();
+              }}
+            />
+          ))}
+        </section>
+      ))}
+
+      {toDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4">
+          <div role="dialog" aria-label="Delete ticket" className="w-full max-w-md rounded-panel bg-white p-6 shadow-xl">
+            <h2 className="m-0 text-lg font-semibold text-ink">Delete this ticket?</h2>
+            <p className="mt-2 text-sm text-body">
+              <strong>{toDelete.title || toDelete.pr_url}</strong> and all its analysis, findings and
+              draft comments will be permanently deleted. Comments already posted to GitHub stay there.
             </p>
-            {ticket.usage && (ticket.usage.claude.calls > 0 || ticket.usage.copilot.calls > 0) && (
-              <p
-                data-testid="usage-total"
-                title="Total AI usage: Claude in USD, Copilot in AIC (never combined)"
-                className="text-sm text-slate-600"
+            {deleteError && (
+              <p role="alert" className="mt-2 text-sm text-red-700">
+                {deleteError}
+              </p>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setToDelete(null)}
+                disabled={deleting}
+                className="min-h-10 rounded-control px-4 text-sm text-body hover:bg-slate-100"
               >
-                AI usage: {usageSummary(ticket.usage)}
-                {ticket.usage.incomplete && ' (incomplete)'}
-              </p>
-            )}
-            {ticket.ingestion_status === 'failed' && (
-              <p className="text-sm text-red-700 mt-1">
-                {ingestionErrorMessage(ticket.ingestion_error)}
-              </p>
-            )}
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                disabled={deleting}
+                className="min-h-10 rounded-control bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:bg-red-300"
+              >
+                {deleting ? 'Deleting…' : 'Yes, delete'}
+              </button>
+            </div>
           </div>
-        ))}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

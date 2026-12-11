@@ -17,10 +17,11 @@ class ReviewTicketStatus(str, Enum):
 
 
 class ReviewTicketPriority(str, Enum):
-    URGENT = "urgent"
-    HIGH = "high"
-    STANDARD = "standard"
-    LOW = "low"
+    P0 = "P0"
+    P1 = "P1"
+    P2 = "P2"
+    P3 = "P3"
+    P4 = "P4"
 
 
 class IngestionStatus(str, Enum):
@@ -59,9 +60,15 @@ class ReviewTicket(Base):
         index=True,
     )
     priority: Mapped[ReviewTicketPriority] = mapped_column(
-        SQLEnum(ReviewTicketPriority, values_callable=_enum_values),
+        SQLEnum(
+            ReviewTicketPriority,
+            values_callable=_enum_values,
+            native_enum=False,
+            length=2,
+            create_constraint=False,
+        ),
         nullable=False,
-        default=ReviewTicketPriority.STANDARD,
+        default=ReviewTicketPriority.P2,
     )
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     additions: Mapped[int | None] = mapped_column(Integer, nullable=True)

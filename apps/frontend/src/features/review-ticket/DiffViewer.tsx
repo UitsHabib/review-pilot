@@ -164,7 +164,7 @@ function CommentRows({
   if (here.length === 0 && !composing) return null;
   return (
     <tr className="diff-comments">
-      {offset > 0 && <td colSpan={offset} className="bg-[#f6f8fa]" />}
+      {offset > 0 && <td colSpan={offset} className="bg-[#f6f8fa] border-r border-slate-200" />}
       <td colSpan={colSpan} className="p-0 font-sans whitespace-normal bg-white">
         <CommentThread comments={here} onEdit={commenting.onEdit} onDelete={commenting.onDelete} />
         {composing && (
@@ -192,13 +192,24 @@ function groupFindings(hunks: Hunk[], findings: Finding[]): Map<number, Finding[
   return byLine;
 }
 
-function AnnotationRow({ line, annotations, colSpan }: { line: number | null; annotations?: Annotations; colSpan: number }) {
+function AnnotationRow({
+  line,
+  annotations,
+  colSpan,
+  offset = 0,
+}: {
+  line: number | null;
+  annotations?: Annotations;
+  colSpan: number;
+  offset?: number;
+}) {
   const items = line !== null ? annotations?.byLine.get(line) : undefined;
   if (!items || !annotations) return null;
   return (
     <tr className="diff-annotation">
-      <td colSpan={colSpan} className="p-0 font-sans whitespace-normal">
-        <div className="sticky left-0 max-w-4xl divide-y divide-amber-200 border-y border-amber-300 bg-amber-50">
+      {offset > 0 && <td colSpan={offset} className="bg-[#f6f8fa] border-r border-slate-200" />}
+      <td colSpan={colSpan} className="p-0 font-sans whitespace-normal bg-white">
+        <div className="sticky left-0 max-w-3xl">
           {items.map((f) => (
             <FindingCallout
               key={f.id}
@@ -241,7 +252,7 @@ function UnifiedTable({
             )}
             {hunk.rows.map((row, i) => (
               <Fragment key={i}>
-                <AnnotationRow line={row.newLine} annotations={annotations} colSpan={3} />
+                <AnnotationRow line={row.newLine} annotations={annotations} colSpan={1} offset={2} />
                 <tr
                   data-new-line={row.newLine ?? undefined}
                   onMouseEnter={() => row.newLine !== null && annotations?.commenting?.onPointerEnter(row.newLine)}
@@ -257,7 +268,7 @@ function UnifiedTable({
                     <CodeCell row={row} language={language} />
                   </td>
                 </tr>
-                <CommentRows line={row.newLine} annotations={annotations} colSpan={3} />
+                <CommentRows line={row.newLine} annotations={annotations} colSpan={1} offset={2} />
               </Fragment>
             ))}
           </Fragment>
@@ -335,7 +346,7 @@ function SplitTable({
             )}
             {toSplitRows(hunk.rows).map((pair, i) => (
               <Fragment key={i}>
-                <AnnotationRow line={pair.right?.newLine ?? null} annotations={annotations} colSpan={4} />
+                <AnnotationRow line={pair.right?.newLine ?? null} annotations={annotations} colSpan={1} offset={3} />
                 <tr
                   data-new-line={pair.right?.newLine ?? undefined}
                   onMouseEnter={() =>
@@ -346,7 +357,7 @@ function SplitTable({
                   <SplitHalf row={pair.left} side="left" language={language} />
                   <SplitHalf row={pair.right} side="right" language={language} annotations={annotations} />
                 </tr>
-                <CommentRows line={pair.right?.newLine ?? null} annotations={annotations} colSpan={2} offset={2} />
+                <CommentRows line={pair.right?.newLine ?? null} annotations={annotations} colSpan={1} offset={3} />
               </Fragment>
             ))}
           </Fragment>

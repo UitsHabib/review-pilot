@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import useSWR from 'swr';
 import { apiClient } from '../services/api';
 import { ReviewTicket, IngestionStatus } from '../types/api';
@@ -14,8 +14,11 @@ export function listPollInterval(tickets: ReviewTicket[] | undefined): number {
   return tickets?.some((t) => isIngesting(t.ingestion_status)) ? POLL_INTERVAL_MS : 0;
 }
 
+// SWR starts its polling timer only when the hook mounts or the interval value changes,
+// so a function interval never begins once data arrives later. Keep it as plain state.
 export function useReviewTickets() {
   const { state, dispatch } = useReview();
+  const [pollMs, setPollMs] = useState(0);
   const { data, error, isLoading, mutate } = useSWR<ReviewTicket[]>(
     '/review-tickets',
     () => apiClient.listReviewTickets(),
@@ -23,10 +26,14 @@ export function useReviewTickets() {
       revalidateOnFocus: false,
       revalidateOnReconnect: true,
       dedupingInterval: 1000,
-      refreshInterval: listPollInterval,
+      refreshInterval: pollMs,
       shouldRetryOnError: true,
     }
   );
+
+  useEffect(() => {
+    setPollMs(listPollInterval(data));
+  }, [data]);
 
   useEffect(() => {
     if (data) {
