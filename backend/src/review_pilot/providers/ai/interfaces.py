@@ -1,11 +1,19 @@
 from abc import ABC, abstractmethod
 from typing import Any
 
+from review_pilot.providers.ai.usage import Usage
+
 
 class AnalysisResult:
-    def __init__(self, content: str, metadata: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        content: str,
+        metadata: dict[str, Any] | None = None,
+        usage: Usage | None = None,
+    ) -> None:
         self.content = content
         self.metadata = metadata or {}
+        self.usage = usage
 
 
 class BaseAgent(ABC):

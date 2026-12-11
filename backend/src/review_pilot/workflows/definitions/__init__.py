@@ -13,8 +13,16 @@ from review_pilot.workflows.definitions.understanding import (
     UnderstandingResult,
     UnderstandingWorkflow,
 )
+from review_pilot.workflows.definitions.findings import (
+    FindingsInput,
+    FindingsResult,
+    FindingsWorkflow,
+)
 
 __all__ = [
+    "FindingsInput",
+    "FindingsResult",
+    "FindingsWorkflow",
     "UnderstandingInput",
     "UnderstandingResult",
     "UnderstandingWorkflow",

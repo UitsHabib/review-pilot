@@ -4,15 +4,20 @@ import logging
 from temporalio.client import Client
 from temporalio.worker import Worker
 
-from review_pilot.core.config import settings
+from review_pilot.core.config import TASK_QUEUE, settings
 from review_pilot.core.logging import setup_logging
 from review_pilot.workflows.definitions import (
     FileAnalysisWorkflow,
+    FindingsWorkflow,
     PRAnalysisWorkflow,
     UnderstandingWorkflow,
 )
 from review_pilot.workflows.sandbox import create_workflow_runner
 from review_pilot.workflows.activities import (
+    finalize_findings,
+    mark_findings_failed,
+    prepare_findings,
+    review_files,
     analyze_file_batch,
     analyze_pr_summary,
     finalize_analysis,
@@ -75,9 +80,18 @@ class TemporalWorker:
 
             self.worker = Worker(
                 self.client,
-                task_queue="default",
-                workflows=[PRAnalysisWorkflow, FileAnalysisWorkflow, UnderstandingWorkflow],
+                task_queue=TASK_QUEUE,
+                workflows=[
+                    PRAnalysisWorkflow,
+                    FileAnalysisWorkflow,
+                    UnderstandingWorkflow,
+                    FindingsWorkflow,
+                ],
                 activities=[
+                    prepare_findings,
+                    review_files,
+                    finalize_findings,
+                    mark_findings_failed,
                     fetch_pr_metadata,
                     persist_metadata,
                     persist_files,

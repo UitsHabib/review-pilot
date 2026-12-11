@@ -17,6 +17,13 @@ export function isUnderstanding(ticket: ReviewTicketDetail): boolean {
   );
 }
 
+export function isFindingRunning(ticket: ReviewTicketDetail): boolean {
+  return (
+    ticket.ingestion_status === 'completed' &&
+    (ticket.findings_status === 'pending' || ticket.findings_status === 'running')
+  );
+}
+
 export function useTicketDetail(ticketId: string, sort: FileSort = 'path') {
   const ticketKey = `/review-tickets/${ticketId}`;
   const {
@@ -28,7 +35,7 @@ export function useTicketDetail(ticketId: string, sort: FileSort = 'path') {
     revalidateOnFocus: false,
     dedupingInterval: 1000,
     refreshInterval: (latest) =>
-      latest && (isIngesting(latest.ingestion_status) || isAnalyzing(latest) || isUnderstanding(latest))
+      latest && (isIngesting(latest.ingestion_status) || isAnalyzing(latest) || isUnderstanding(latest) || isFindingRunning(latest))
         ? POLL_INTERVAL_MS
         : 0,
   });

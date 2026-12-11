@@ -3,6 +3,7 @@ import json
 from review_pilot.core.config import settings
 from review_pilot.providers.ai.interfaces import BaseAgent, AnalysisResult
 from review_pilot.providers.ai.subprocess_manager import subprocess_manager
+from review_pilot.providers.ai.usage import extract_claude_usage
 
 
 def _extract_result(stdout: str) -> str:
@@ -52,6 +53,7 @@ class ClaudeAIAgent(BaseAgent):
             return AnalysisResult(
                 content=_extract_result(result.stdout),
                 metadata={"provider": self.name},
+                usage=extract_claude_usage(result.stdout),
             )
         except TimeoutError:
             raise

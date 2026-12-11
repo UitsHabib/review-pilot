@@ -44,7 +44,13 @@ from review_pilot.repositories import (
     PRCommitRepository,
     ReviewTicketRepository,
 )
-from review_pilot.workflows.activities.analysis import _label, _log, _snippet, get_agent
+from review_pilot.workflows.activities.analysis import (
+    _label,
+    _log,
+    _record_usage,
+    _snippet,
+    get_agent,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +87,7 @@ async def _run_stage(
     prompt: str,
     parse: Callable[[str], T],
     cwd: str | None,
+    stage: str = "understanding",
 ) -> tuple[T | None, str | None]:
     """Call the model and parse its answer; one retry on malformed output. Returns (result, error)."""
     await _log(ticket_id, f"$ {_label(agent)}: {label}")
@@ -95,6 +102,7 @@ async def _run_stage(
             await _log(ticket_id, f"✗ {label}: {_label(agent)} CLI error")
             return None, AnalysisErrorCode.CLI_ERROR.value
         try:
+            await _record_usage(ticket_id, stage, label, response)
             result = parse(response.content)
         except MalformedOutputError as exc:
             logger.warning("Malformed output for %s (attempt %s): %s", label, attempt, exc)

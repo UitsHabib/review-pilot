@@ -93,6 +93,15 @@ class ReviewTicket(Base):
     understanding_error: Mapped[str | None] = mapped_column(String, nullable=True)
     understanding_workflow_id: Mapped[str | None] = mapped_column(String, nullable=True)
     understanding_brief: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    findings_status: Mapped[AnalysisStatus] = mapped_column(
+        SQLEnum(AnalysisStatus, values_callable=_enum_values),
+        nullable=False,
+        default=AnalysisStatus.NOT_STARTED,
+        server_default=AnalysisStatus.NOT_STARTED.value,
+    )
+    findings_error: Mapped[str | None] = mapped_column(String, nullable=True)
+    findings_workflow_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    findings_mode: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

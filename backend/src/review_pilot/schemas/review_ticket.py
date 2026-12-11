@@ -35,6 +35,9 @@ class ReviewTicketResponse(BaseModel):
     understanding_status: str = "not_started"
     understanding_error: str | None = None
     understanding_brief: dict[str, Any] | None = None
+    findings_status: str = "not_started"
+    findings_error: str | None = None
+    findings_mode: str | None = None
     saved_local_path: str | None = None
 
     class Config:
@@ -97,3 +100,77 @@ class ReviewStepResponse(BaseModel):
 
 class ReviewStepUpdate(BaseModel):
     done: bool
+
+
+class FindingsRequest(BaseModel):
+    provider: Literal["claude", "copilot"] = "claude"
+    local_path: str | None = None
+    mode: Literal["per_file", "grouped"] = "grouped"
+    confirmed: bool = False
+
+
+class FindingResponse(BaseModel):
+    id: UUID
+    position: int
+    severity: str
+    category: str
+    title: str
+    description: str
+    suggestion: str
+    file_id: UUID | None
+    file_path: str
+    start_line: int
+    end_line: int
+    done: bool
+    dismissed: bool
+
+
+class FindingUpdate(BaseModel):
+    done: bool | None = None
+    dismissed: bool | None = None
+
+
+class AIUsageCall(BaseModel):
+    id: int
+    stage: Literal["summary", "file", "understanding"]
+    label: str | None
+    provider: str
+    model: str | None
+    cost_usd: float | None
+    aic: float | None
+    premium_requests: float | None
+    input_tokens: int | None
+    output_tokens: int | None
+    cache_read_tokens: int | None
+    cache_write_tokens: int | None
+    source: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class AIUsageTotals(BaseModel):
+    calls: int
+    cost_usd: float | None
+    aic: float | None
+    premium_requests: float | None
+    input_tokens: int | None
+    output_tokens: int | None
+
+
+class AIUsageResponse(BaseModel):
+    claude: AIUsageTotals
+    copilot: AIUsageTotals
+    incomplete: bool
+    calls: list[AIUsageCall]
+
+
+class AIUsageSummary(BaseModel):
+    claude: AIUsageTotals
+    copilot: AIUsageTotals
+    incomplete: bool
+
+
+class ReviewTicketListItem(ReviewTicketResponse):
+    usage: AIUsageSummary

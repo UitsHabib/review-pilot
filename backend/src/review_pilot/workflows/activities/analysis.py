@@ -19,6 +19,7 @@ from review_pilot.core.config import settings
 from review_pilot.core.exceptions import AnalysisErrorCode
 from review_pilot.db.session import AsyncSessionLocal
 from review_pilot.models import (
+    AIUsage,
     AnalysisLog,
     AnalysisStatus,
     FileAnalysisStatus,
@@ -27,7 +28,7 @@ from review_pilot.models import (
     ReviewTicketStatus,
 )
 from review_pilot.providers.ai import ClaudeAIAgent, CopilotAIAgent
-from review_pilot.providers.ai.interfaces import BaseAgent
+from review_pilot.providers.ai.interfaces import AnalysisResult, BaseAgent
 from review_pilot.repositories import (
     FileReviewRepository,
     PRCommitRepository,
@@ -67,6 +68,37 @@ async def _log(ticket_id: UUID, message: str) -> None:
 
 def _label(agent: BaseAgent) -> str:
     return "copilot" if isinstance(agent, CopilotAIAgent) else "claude"
+
+
+async def _record_usage(
+    ticket_id: UUID, stage: str, label: str | None, result: AnalysisResult
+) -> None:
+    """Store the usage of one CLI call; never lets bookkeeping break the analysis."""
+    usage = result.usage
+    if usage is None:
+        return
+    try:
+        async with AsyncSessionLocal() as session:
+            session.add(
+                AIUsage(
+                    ticket_id=ticket_id,
+                    stage=stage,
+                    label=label[:512] if label else None,
+                    provider=usage.cli,
+                    model=usage.model[:64] if usage.model else None,
+                    cost_usd=usage.cost_usd,
+                    aic=usage.aic,
+                    premium_requests=usage.premium_requests,
+                    input_tokens=usage.input_tokens,
+                    output_tokens=usage.output_tokens,
+                    cache_read_tokens=usage.cache_read_tokens,
+                    cache_write_tokens=usage.cache_write_tokens,
+                    source=usage.source,
+                )
+            )
+            await session.commit()
+    except Exception:
+        logger.warning("Could not record AI usage", exc_info=True)
 
 
 def _snippet(text: str, limit: int = 300) -> str:
@@ -162,6 +194,7 @@ async def analyze_pr_summary(ticket_id: str, provider: str = "claude") -> bool:
     for _ in range(2):
         try:
             result = await agent.analyze(prompt, timeout=settings.analysis_timeout_seconds)
+            await _record_usage(ticket_uuid, "summary", "PR summary", result)
             summary = parse_pr_summary(result.content)
         except MalformedOutputError:
             logger.warning("Malformed PR summary output for ticket %s", ticket_id)
@@ -185,7 +218,11 @@ async def analyze_pr_summary(ticket_id: str, provider: str = "claude") -> bool:
 
 
 async def _analyze_one(
-    agent: BaseAgent, prompt: str, path: str, log: LogFn
+    agent: BaseAgent,
+    prompt: str,
+    path: str,
+    log: LogFn,
+    ticket_id: UUID | None = None,
 ) -> tuple[FileAnalysis | None, str | None]:
     """Call the model; retry once on malformed output. Returns (result, error_code)."""
     await log(f"$ {_label(agent)}: analysing {path}")
@@ -199,6 +236,8 @@ async def _analyze_one(
             logger.exception("Claude call failed")
             await log(f"✗ {path}: {_label(agent)} CLI error")
             return None, AnalysisErrorCode.CLI_ERROR.value
+        if ticket_id is not None:
+            await _record_usage(ticket_id, "file", path, response)
         try:
             result = parse_file_analysis(response.content)
         except MalformedOutputError as exc:
@@ -267,7 +306,7 @@ async def analyze_file_batch(
 
     async def run(key: UUID) -> tuple[FileAnalysis | None, str | None]:
         async with semaphore:
-            return await _analyze_one(agent, prompts[key], paths[key], log)
+            return await _analyze_one(agent, prompts[key], paths[key], log, ticket_uuid)
 
     keys = list(prompts)
     outcomes = await asyncio.gather(*(run(k) for k in keys))

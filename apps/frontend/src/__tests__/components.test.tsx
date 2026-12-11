@@ -64,6 +64,23 @@ describe('ReviewTicketList', () => {
     await screen.findByText('Server down');
   });
 
+  it('shows each ticket\'s total AI usage in native units', async () => {
+    const none = { calls: 0, cost_usd: null, aic: null, premium_requests: null, input_tokens: null, output_tokens: null };
+    listReviewTickets.mockResolvedValue([
+      makeTicket({
+        usage: {
+          claude: { ...none, calls: 2, cost_usd: 0.75 },
+          copilot: { ...none, calls: 1, aic: 3 },
+          incomplete: false,
+        },
+      }),
+    ]);
+    renderList();
+
+    const total = await screen.findByTestId('usage-total');
+    expect(total.textContent).toBe('AI usage: Claude $0.7500 · Copilot 3.00 AIC');
+  });
+
   it('shows a placeholder title and badge for tickets being ingested', async () => {
     listReviewTickets.mockResolvedValue([
       makeTicket({ title: '', author: '', ingestion_status: 'running' }),

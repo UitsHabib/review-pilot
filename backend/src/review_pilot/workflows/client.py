@@ -1,10 +1,12 @@
 import uuid
 from datetime import timedelta
 from temporalio.client import Client, WorkflowExecutionStatus
-from review_pilot.core.config import settings
+from review_pilot.core.config import TASK_QUEUE, settings
 from review_pilot.workflows.definitions import (
     FileAnalysisInput,
     FileAnalysisWorkflow,
+    FindingsInput,
+    FindingsWorkflow,
     PRAnalysisInput,
     PRAnalysisWorkflow,
     UnderstandingInput,
@@ -50,7 +52,7 @@ class TemporalClient:
             PRAnalysisWorkflow.run,
             PRAnalysisInput(ticket_id=ticket_id, pr_url=pr_url),
             id=workflow_id,
-            task_queue="default",
+            task_queue=TASK_QUEUE,
             execution_timeout=WORKFLOW_EXECUTION_TIMEOUT,
         )
         return workflow_id
@@ -64,7 +66,7 @@ class TemporalClient:
             FileAnalysisWorkflow.run,
             FileAnalysisInput(ticket_id=ticket_id, failed_only=failed_only, provider=provider),
             id=workflow_id,
-            task_queue="default",
+            task_queue=TASK_QUEUE,
             execution_timeout=WORKFLOW_EXECUTION_TIMEOUT,
         )
         return workflow_id
@@ -90,7 +92,33 @@ class TemporalClient:
                 recheck=recheck,
             ),
             id=workflow_id,
-            task_queue="default",
+            task_queue=TASK_QUEUE,
+            execution_timeout=WORKFLOW_EXECUTION_TIMEOUT,
+        )
+        return workflow_id
+
+    async def start_findings_workflow(
+        self,
+        ticket_id: str,
+        workflow_id: str,
+        provider: str = "claude",
+        local_path: str | None = None,
+        remote: str | None = None,
+        mode: str = "grouped",
+    ) -> str:
+        """Start the AI review (bugs, gaps, edge cases); returns the workflow ID."""
+        client = await self._ensure_connected()
+        await client.start_workflow(
+            FindingsWorkflow.run,
+            FindingsInput(
+                ticket_id=ticket_id,
+                provider=provider,
+                local_path=local_path,
+                remote=remote,
+                mode=mode,
+            ),
+            id=workflow_id,
+            task_queue=TASK_QUEUE,
             execution_timeout=WORKFLOW_EXECUTION_TIMEOUT,
         )
         return workflow_id

@@ -28,7 +28,17 @@ export interface ReviewTicket {
   understanding_status: UnderstandingStatus;
   understanding_error: string | null;
   understanding_brief: Brief | null;
+  findings_status: AnalysisStatus;
+  findings_error: string | null;
+  findings_mode: FindingsMode | null;
   saved_local_path: string | null;
+  usage?: AIUsageSummary;
+}
+
+export interface AIUsageSummary {
+  claude: AIUsageTotals;
+  copilot: AIUsageTotals;
+  incomplete: boolean;
 }
 
 export type UnderstandingStatus = AnalysisStatus;
@@ -82,6 +92,33 @@ export interface ReviewStep {
   ranges: { start_line: number; end_line: number }[];
   note: string;
   done: boolean;
+}
+
+export type FindingsMode = 'per_file' | 'grouped';
+export type FindingSeverity = 'high' | 'medium' | 'low';
+export type FindingCategory = 'bug' | 'edge_case' | 'missing_test' | 'security' | 'gap';
+
+export interface Finding {
+  id: string;
+  position: number;
+  severity: FindingSeverity;
+  category: FindingCategory;
+  title: string;
+  description: string;
+  suggestion: string;
+  file_id: string | null;
+  file_path: string;
+  start_line: number;
+  end_line: number;
+  done: boolean;
+  dismissed: boolean;
+}
+
+export interface FindingsRequest {
+  provider: AnalysisProvider;
+  local_path: string | null;
+  mode: FindingsMode;
+  confirmed: boolean;
 }
 
 export interface OverLimitDetail {
@@ -176,4 +213,37 @@ export interface WorkflowExecution {
   status: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface AIUsageCall {
+  id: number;
+  stage: 'summary' | 'file' | 'understanding' | 'review';
+  label: string | null;
+  provider: AnalysisProvider;
+  model: string | null;
+  cost_usd: number | null;
+  aic: number | null;
+  premium_requests: number | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cache_read_tokens: number | null;
+  cache_write_tokens: number | null;
+  source: 'native' | 'partial' | 'unavailable';
+  created_at: string;
+}
+
+export interface AIUsageTotals {
+  calls: number;
+  cost_usd: number | null;
+  aic: number | null;
+  premium_requests: number | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+}
+
+export interface AIUsage {
+  claude: AIUsageTotals;
+  copilot: AIUsageTotals;
+  incomplete: boolean;
+  calls: AIUsageCall[];
 }

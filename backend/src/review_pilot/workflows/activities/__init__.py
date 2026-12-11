@@ -25,9 +25,21 @@ from review_pilot.workflows.activities.understanding import (
     understand_files,
     understand_intent,
 )
+from review_pilot.workflows.activities.findings import (
+    FindingsPlan,
+    finalize_findings,
+    mark_findings_failed,
+    prepare_findings,
+    review_files,
+)
 from review_pilot.workflows.activities.persistence import persist_metadata, update_status
 
 __all__ = [
+    "FindingsPlan",
+    "finalize_findings",
+    "mark_findings_failed",
+    "prepare_findings",
+    "review_files",
     "GroupResult",
     "UnderstandingPlan",
     "finalize_understanding",

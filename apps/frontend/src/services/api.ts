@@ -1,4 +1,5 @@
 import {
+  AIUsage,
   AnalysisLogLine,
   AnalysisProvider,
   ChangedFile,
@@ -8,6 +9,8 @@ import {
   ReviewTicket,
   ReviewTicketCreate,
   ExpectationInput,
+  Finding,
+  FindingsRequest,
   ReviewStep,
   ReviewTicketDetail,
   UnderstandRequest,
@@ -104,6 +107,10 @@ class APIClient {
     return this.request<AnalysisLogLine[]>(`/review-tickets/${id}/analysis-log?after=${after}`);
   }
 
+  async getAiUsage(id: string): Promise<AIUsage> {
+    return this.request<AIUsage>(`/review-tickets/${id}/usage`);
+  }
+
   async analyzeTicket(
     id: string,
     failedOnly = false,
@@ -137,6 +144,28 @@ class APIClient {
     return this.request<ReviewStep>(`/review-tickets/${id}/review-path/${stepId}`, {
       method: 'PATCH',
       body: JSON.stringify({ done }),
+    });
+  }
+
+  async runFindings(id: string, request: FindingsRequest): Promise<ReviewTicket> {
+    return this.request<ReviewTicket>(`/review-tickets/${id}/findings/run`, {
+      method: 'POST',
+      body: JSON.stringify(request),
+    });
+  }
+
+  async getFindings(id: string): Promise<Finding[]> {
+    return this.request<Finding[]>(`/review-tickets/${id}/findings`);
+  }
+
+  async updateFinding(
+    id: string,
+    findingId: string,
+    patch: { done?: boolean; dismissed?: boolean }
+  ): Promise<Finding> {
+    return this.request<Finding>(`/review-tickets/${id}/findings/${findingId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
     });
   }
 

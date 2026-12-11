@@ -1,17 +1,19 @@
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from review_pilot.core.exceptions import IngestionErrorCode
 from review_pilot.db.session import get_db
 from review_pilot.models import (
+    AIUsage,
     AnalysisLog,
     AnalysisStatus,
     FileAnalysisStatus,
     FileReview,
     IngestionStatus,
+    ReviewFinding,
     ReviewStep,
     ReviewTicket,
     ReviewTicketStatus,
@@ -22,9 +24,16 @@ from review_pilot.repositories import (
     ReviewTicketRepository,
 )
 from review_pilot.schemas import (
+    AIUsageCall,
+    AIUsageResponse,
+    AIUsageSummary,
+    AIUsageTotals,
     AnalysisLogLine,
     AnalyzeRequest,
     ExpectationsRequest,
+    FindingResponse,
+    FindingsRequest,
+    FindingUpdate,
     Range,
     ReviewStepResponse,
     ReviewStepUpdate,
@@ -34,6 +43,7 @@ from review_pilot.schemas import (
     PRCommitResponse,
     ReviewTicketCreate,
     ReviewTicketDetailResponse,
+    ReviewTicketListItem,
     ReviewTicketResponse,
 )
 from review_pilot.analysis.worktree import WorktreeError, validate_local_repo
@@ -46,6 +56,7 @@ from review_pilot.services.understanding import (
     save_path,
     start_understanding,
 )
+from review_pilot.services.findings import is_findings_active, start_findings
 from review_pilot.services.analysis import is_analysis_active, start_analysis
 from review_pilot.services.ingestion import (
     is_ingestion_stale,
@@ -171,6 +182,46 @@ async def get_analysis_log(
         .limit(500)
     )
     return [AnalysisLogLine.model_validate(row) for row in result.scalars().all()]
+
+
+def _sum(values: list[float | int | None]) -> float | None:
+    known = [v for v in values if v is not None]
+    return sum(known) if known else None
+
+
+def _usage_totals(rows: list[AIUsage]) -> AIUsageTotals:
+    """Sums skip unreported values; a total is null when nothing was reported."""
+    in_tokens = _sum([r.input_tokens for r in rows])
+    out_tokens = _sum([r.output_tokens for r in rows])
+    return AIUsageTotals(
+        calls=len(rows),
+        cost_usd=_sum([None if r.cost_usd is None else float(r.cost_usd) for r in rows]),
+        aic=_sum([None if r.aic is None else float(r.aic) for r in rows]),
+        premium_requests=_sum(
+            [None if r.premium_requests is None else float(r.premium_requests) for r in rows]
+        ),
+        input_tokens=None if in_tokens is None else int(in_tokens),
+        output_tokens=None if out_tokens is None else int(out_tokens),
+    )
+
+
+@router.get("/{ticket_id}/usage", response_model=AIUsageResponse)
+async def get_ai_usage(
+    ticket_id: UUID,
+    db: AsyncSession = Depends(get_db),
+) -> AIUsageResponse:
+    """AI usage of every CLI call for this ticket: Claude in USD, Copilot in AIC. Never combined."""
+    await _get_ticket_or_404(db, ticket_id)
+    result = await db.execute(
+        select(AIUsage).where(AIUsage.ticket_id == ticket_id).order_by(AIUsage.id)
+    )
+    rows = list(result.scalars().all())
+    return AIUsageResponse(
+        claude=_usage_totals([r for r in rows if r.provider == "claude"]),
+        copilot=_usage_totals([r for r in rows if r.provider == "copilot"]),
+        incomplete=any(r.source != "native" for r in rows),
+        calls=[AIUsageCall.model_validate(r) for r in rows],
+    )
 
 
 @router.post("/{ticket_id}/understand", response_model=ReviewTicketResponse, status_code=202)
@@ -340,6 +391,122 @@ async def update_review_step(
     return await _step_response(db, step, file.id if file else None)
 
 
+@router.post("/{ticket_id}/findings/run", response_model=ReviewTicketResponse, status_code=202)
+async def run_findings(
+    ticket_id: UUID,
+    request: FindingsRequest,
+    db: AsyncSession = Depends(get_db),
+) -> ReviewTicketResponse:
+    """Start the AI review that looks for bugs, gaps and edge cases in the PR."""
+    ticket = await _get_ticket_or_404(db, ticket_id)
+    if ticket.ingestion_status != IngestionStatus.COMPLETED:
+        raise HTTPException(status_code=409, detail="Ingestion has not completed")
+    if await is_findings_active(ticket):
+        raise HTTPException(status_code=409, detail="The review is already running")
+
+    if not request.confirmed:
+        size = await measure_pr(db, ticket)
+        if size.over_limit:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "over_limit",
+                    "files": size.files,
+                    "changed_lines": size.changed_lines,
+                    "max_files": settings.understanding_max_files,
+                    "max_changed_lines": settings.understanding_max_changed_lines,
+                },
+            )
+
+    local_path = (request.local_path or "").strip() or None
+    remote: str | None = None
+    if local_path:
+        try:
+            local_path, remote = await validate_local_repo(local_path, ticket.repository)
+        except WorktreeError as exc:
+            raise HTTPException(
+                status_code=400, detail={"code": "invalid_path", "message": str(exc)}
+            )
+
+    if ticket.findings_status in (AnalysisStatus.PENDING, AnalysisStatus.RUNNING):
+        ticket.findings_status = AnalysisStatus.FAILED
+        await db.commit()
+    if not await ReviewTicketRepository(db).try_begin_findings(ticket_id):
+        raise HTTPException(status_code=409, detail="The review is already running")
+
+    if local_path:
+        await save_path(db, ticket.repository, local_path)
+
+    await db.refresh(ticket)
+    await start_findings(ticket, db, request.provider, local_path, remote, request.mode)
+    response = ReviewTicketResponse.model_validate(ticket)
+    response.saved_local_path = await get_saved_path(db, ticket.repository)
+    return response
+
+
+def _finding_response(finding: ReviewFinding, file_id: UUID | None) -> FindingResponse:
+    return FindingResponse(
+        id=finding.id,
+        position=finding.position,
+        severity=finding.severity,
+        category=finding.category,
+        title=finding.title,
+        description=finding.description,
+        suggestion=finding.suggestion,
+        file_id=file_id,
+        file_path=finding.file_path,
+        start_line=finding.start_line,
+        end_line=finding.end_line,
+        done=finding.done,
+        dismissed=finding.dismissed,
+    )
+
+
+@router.get("/{ticket_id}/findings", response_model=list[FindingResponse])
+async def list_findings(
+    ticket_id: UUID, db: AsyncSession = Depends(get_db)
+) -> list[FindingResponse]:
+    """Bugs, gaps and edge cases the AI found, most severe first."""
+    await _get_ticket_or_404(db, ticket_id)
+    severity_rank = case(
+        (ReviewFinding.severity == "high", 0), (ReviewFinding.severity == "medium", 1), else_=2
+    )
+    rows = (
+        (
+            await db.execute(
+                select(ReviewFinding)
+                .where(ReviewFinding.ticket_id == ticket_id)
+                .order_by(severity_rank, ReviewFinding.position)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    ids = {f.file_path: f.id for f in await FileReviewRepository(db).get_all_by_ticket(ticket_id)}
+    return [_finding_response(r, ids.get(r.file_path)) for r in rows]
+
+
+@router.patch("/{ticket_id}/findings/{finding_id}", response_model=FindingResponse)
+async def update_finding(
+    ticket_id: UUID,
+    finding_id: UUID,
+    request: FindingUpdate,
+    db: AsyncSession = Depends(get_db),
+) -> FindingResponse:
+    """Tick a finding as checked, or dismiss it as not a real problem."""
+    await _get_ticket_or_404(db, ticket_id)
+    finding = await db.get(ReviewFinding, finding_id)
+    if finding is None or finding.ticket_id != ticket_id:
+        raise HTTPException(status_code=404, detail="Finding not found")
+    if request.done is not None:
+        finding.done = request.done
+    if request.dismissed is not None:
+        finding.dismissed = request.dismissed
+    await db.commit()
+    file = await FileReviewRepository(db).get_by_ticket_and_path(ticket_id, finding.file_path)
+    return _finding_response(finding, file.id if file else None)
+
+
 @router.get("/{ticket_id}", response_model=ReviewTicketDetailResponse)
 async def get_review_ticket(
     ticket_id: UUID,
@@ -400,11 +567,53 @@ async def get_file_diff(
     )
 
 
-@router.get("", response_model=list[ReviewTicketResponse])
+@router.get("", response_model=list[ReviewTicketListItem])
 async def list_review_tickets(
     db: AsyncSession = Depends(get_db),
-) -> list[ReviewTicketResponse]:
-    """List all review tickets."""
+) -> list[ReviewTicketListItem]:
+    """List all review tickets with their total AI usage (Claude USD, Copilot AIC)."""
     repo = ReviewTicketRepository(db)
     tickets = await repo.list_all()
-    return [ReviewTicketResponse.model_validate(t) for t in tickets]
+    grouped = await db.execute(
+        select(
+            AIUsage.ticket_id,
+            AIUsage.provider,
+            func.count(AIUsage.id),
+            func.sum(AIUsage.cost_usd),
+            func.sum(AIUsage.aic),
+            func.sum(AIUsage.premium_requests),
+            func.sum(AIUsage.input_tokens),
+            func.sum(AIUsage.output_tokens),
+            func.sum(case((AIUsage.source != "native", 1), else_=0)),
+        ).group_by(AIUsage.ticket_id, AIUsage.provider)
+    )
+    empty = AIUsageTotals(
+        calls=0, cost_usd=None, aic=None, premium_requests=None, input_tokens=None, output_tokens=None
+    )
+    usage: dict[UUID, dict[str, Any]] = {}
+
+    def _f(value: Any) -> float | None:
+        return None if value is None else float(value)
+
+    def _i(value: Any) -> int | None:
+        return None if value is None else int(value)
+
+    for tid, provider, calls, usd, aic, premium, tokens_in, tokens_out, partial in grouped.all():
+        entry = usage.setdefault(tid, {"claude": empty, "copilot": empty, "incomplete": False})
+        if provider in ("claude", "copilot"):
+            entry[provider] = AIUsageTotals(
+                calls=calls,
+                cost_usd=_f(usd),
+                aic=_f(aic),
+                premium_requests=_f(premium),
+                input_tokens=_i(tokens_in),
+                output_tokens=_i(tokens_out),
+            )
+        entry["incomplete"] = entry["incomplete"] or bool(partial)
+    items = []
+    for t in tickets:
+        summary = AIUsageSummary(**usage.get(t.id, {"claude": empty, "copilot": empty, "incomplete": False}))
+        items.append(
+            ReviewTicketListItem(**ReviewTicketResponse.model_validate(t).model_dump(), usage=summary)
+        )
+    return items

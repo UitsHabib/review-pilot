@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useAnalysisLog } from '../../hooks/useAnalysisLog';
+import { useAiUsage } from '../../hooks/useAiUsage';
+import { useFindings } from '../../hooks/useFindings';
 import { useTicketDetail } from '../../hooks/useTicketDetail';
 import { apiClient } from '../../services/api';
-import { AnalysisProvider, ChangedFile, Evidence, FileSort, ReviewStep } from '../../types/api';
+import { AnalysisProvider, ChangedFile, Evidence, FileSort, Finding, ReviewStep } from '../../types/api';
 import { CommitList } from './CommitList';
 import { DiffFocus } from './DiffViewer';
 import { LazyDiff } from './LazyDiff';
@@ -21,13 +23,15 @@ import {
   ReviewPathPanel,
   UnderstandingSection,
 } from './understanding';
+import { FindingsPanel, FindingsSection, hasFindingsResults, isFindingsActive } from './findings';
 import { ingestionErrorMessage, ingestionLabel } from './ingestion';
+import { UsagePanel } from './usage';
 
 interface ReviewTicketDetailProps {
   ticketId: string;
 }
 
-type TabId = 'description' | 'understanding' | 'commits' | 'files';
+type TabId = 'description' | 'understanding' | 'review' | 'commits' | 'files';
 
 const SORT_OPTIONS: { value: FileSort; label: string }[] = [
   { value: 'path', label: 'Path' },
@@ -38,6 +42,7 @@ const SORT_OPTIONS: { value: FileSort; label: string }[] = [
 const TABS: { id: TabId; label: string }[] = [
   { id: 'description', label: 'Description' },
   { id: 'understanding', label: 'Understanding' },
+  { id: 'review', label: 'Review' },
   { id: 'commits', label: 'Commits' },
   { id: 'files', label: 'Files changed' },
 ];
@@ -58,6 +63,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
     sort
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [sidebar, setSidebar] = useState<'understanding' | 'review'>('understanding');
   const [focus, setFocus] = useState<(DiffFocus & { fileId: string }) | null>(null);
 
   const handleSelect = (file: ChangedFile) => {
@@ -66,7 +72,13 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
       .getElementById(`file-${file.id}`)
       ?.scrollIntoView?.({ block: 'start' });
   };
-  const openInDiff = (file: ChangedFile, startLine?: number, endLine?: number | null) => {
+  const openInDiff = (
+    file: ChangedFile,
+    startLine?: number,
+    endLine?: number | null,
+    findingId?: string
+  ) => {
+    setSidebar(findingId ? 'review' : 'understanding');
     setTab('files');
     setSelectedId(file.id);
     if (startLine !== undefined) {
@@ -75,6 +87,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
         startLine,
         endLine: endLine ?? startLine,
         token: Date.now(),
+        findingId,
       });
     }
     setTimeout(() => {
@@ -85,6 +98,9 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
     if (!file) return;
     const range = step.ranges[0];
     openInDiff(file, range?.start_line, range?.end_line);
+  };
+  const handleOpenFinding = (finding: Finding, file: ChangedFile | undefined) => {
+    if (file) openInDiff(file, finding.start_line, finding.end_line, finding.id);
   };
   const handleOpenEvidence = (evidence: Evidence) => {
     const file = files.find((f) => f.file_path === evidence.file_path);
@@ -106,12 +122,26 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
   const hasRun = ticket ? ticket.analysis_status !== 'not_started' : false;
   const understandingNow = ticket ? isUnderstandingActive(ticket) : false;
   const hasUnderstandingRun = ticket ? ticket.understanding_status !== 'not_started' : false;
+  const findingsNow = ticket ? isFindingsActive(ticket) : false;
+  const hasFindingsRun = ticket ? ticket.findings_status !== 'not_started' : false;
   const logLines = useAnalysisLog(
     ticketId,
-    analyzingNow || understandingNow,
-    hasRun || hasUnderstandingRun
+    analyzingNow || understandingNow || findingsNow,
+    hasRun || hasUnderstandingRun || hasFindingsRun
+  );
+  const { findings, mutate: mutateFindings } = useFindings(
+    ticketId,
+    hasFindingsRun,
+    findingsNow,
+    ticket?.findings_status ?? 'not_started'
   );
   const [showOutput, setShowOutput] = useState(false);
+  const usage = useAiUsage(
+    ticketId,
+    hasRun || hasUnderstandingRun || hasFindingsRun,
+    analyzingNow || understandingNow || findingsNow,
+    `${ticket?.analysis_status}/${ticket?.understanding_status}/${ticket?.findings_status}`
+  );
   const [provider, setProvider] = useState<AnalysisProvider>('claude');
 
   const handleAnalyze = async (failedOnly: boolean) => {
@@ -216,6 +246,8 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
         <p className="text-sm text-slate-600">{ingestionLabel(ticket)}…</p>
       )}
 
+      <UsagePanel usage={usage} />
+
       <div
         role="tablist"
         aria-label="Ticket sections"
@@ -238,6 +270,9 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
             {label}
             {id === 'commits' && <Count value={ticket.commits.length} />}
             {id === 'files' && <Count value={ticket.files_count} />}
+            {id === 'review' && hasFindingsResults(ticket) && (
+              <Count value={findings.filter((f) => !f.dismissed && !f.done).length} />
+            )}
           </button>
         ))}
       </div>
@@ -405,6 +440,24 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
         </div>
       )}
 
+      {tab === 'review' && (
+        <div role="tabpanel" aria-labelledby="tab-review">
+          {ticket.ingestion_status === 'completed' ? (
+            <FindingsSection
+              ticket={ticket}
+              lines={findingsNow || hasFindingsRun ? logLines : []}
+              files={files}
+              findings={findings}
+              onChanged={mutate}
+              onFindingsChanged={mutateFindings}
+              onOpenFinding={handleOpenFinding}
+            />
+          ) : (
+            <p className="text-sm text-slate-600">Available once the PR has been imported.</p>
+          )}
+        </div>
+      )}
+
       {tab === 'commits' && (
         <div role="tabpanel" aria-labelledby="tab-commits">
           <CommitList commits={ticket.commits} />
@@ -445,12 +498,22 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
           )}
           <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] items-start">
             <aside className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] overflow-y-auto space-y-3">
-              <ReviewPathPanel
-                ticketId={ticket.id}
-                files={files}
-                enabled={understandingReady}
-                onSelectStep={handleSelectStep}
-              />
+              {sidebar === 'review' ? (
+                <FindingsPanel
+                  ticketId={ticket.id}
+                  files={files}
+                  findings={findings}
+                  onChanged={mutateFindings}
+                  onSelectFinding={handleOpenFinding}
+                />
+              ) : (
+                <ReviewPathPanel
+                  ticketId={ticket.id}
+                  files={files}
+                  enabled={understandingReady}
+                  onSelectStep={handleSelectStep}
+                />
+              )}
               <FileList
                 files={files}
                 selectedId={selectedId}
@@ -466,6 +529,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
                   ticketId={ticket.id}
                   file={file}
                   focus={focus?.fileId === file.id ? focus : null}
+                  findings={findings.filter((f) => f.file_path === file.file_path)}
                 />
               ))}
             </div>

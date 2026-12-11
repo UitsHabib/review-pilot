@@ -1,14 +1,22 @@
 from review_pilot.schemas.health import HealthCheckResponse
 from review_pilot.schemas.review_ticket import (
+    AIUsageCall,
+    AIUsageResponse,
+    AIUsageSummary,
+    AIUsageTotals,
     AnalysisLogLine,
     AnalyzeRequest,
     ExpectationsRequest,
+    FindingResponse,
+    FindingsRequest,
+    FindingUpdate,
     Range,
     ReviewStepResponse,
     ReviewStepUpdate,
     UnderstandRequest,
     ReviewTicketCreate,
     ReviewTicketDetailResponse,
+    ReviewTicketListItem,
     ReviewTicketResponse,
 )
 from review_pilot.schemas.file_review import FileDiffResponse, FileReviewResponse
@@ -17,9 +25,16 @@ from review_pilot.schemas.ai_conversation import AIConversationResponse
 from review_pilot.schemas.workflow_execution import WorkflowExecutionResponse
 
 __all__ = [
+    "AIUsageCall",
+    "AIUsageResponse",
+    "AIUsageSummary",
+    "AIUsageTotals",
     "AnalysisLogLine",
     "AnalyzeRequest",
     "ExpectationsRequest",
+    "FindingResponse",
+    "FindingsRequest",
+    "FindingUpdate",
     "Range",
     "ReviewStepResponse",
     "ReviewStepUpdate",
@@ -28,6 +43,7 @@ __all__ = [
     "ReviewTicketCreate",
     "ReviewTicketResponse",
     "ReviewTicketDetailResponse",
+    "ReviewTicketListItem",
     "PRCommitResponse",
     "FileDiffResponse",
     "FileReviewResponse",

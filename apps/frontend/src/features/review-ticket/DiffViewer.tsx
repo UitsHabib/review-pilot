@@ -2,8 +2,9 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import hljs from 'highlight.js/lib/common';
 import 'highlight.js/styles/github.css';
 import { apiClient } from '../../services/api';
-import { ChangedFile, FileDiff } from '../../types/api';
+import { ChangedFile, FileDiff, Finding } from '../../types/api';
 import { AnalysisBadges, AnalysisRationale } from './analysis';
+import { FindingCallouts } from './findings';
 import { DiffRow, Hunk, RowKind, parseDiff, toSplitRows } from './parseDiff';
 
 export interface DiffFocus {
@@ -11,12 +12,15 @@ export interface DiffFocus {
   endLine: number;
   // Changes on every request so focusing the same range again re-triggers the scroll.
   token: number;
+  // Set when opened from a finding: that finding is emphasised and its lines stay highlighted.
+  findingId?: string;
 }
 
 interface DiffViewerProps {
   ticketId: string;
   file: ChangedFile;
   focus?: DiffFocus | null;
+  findings?: Finding[];
 }
 
 type LineRange = { start: number; end: number } | null;
@@ -231,7 +235,9 @@ function StatSquares({ additions, deletions }: { additions: number; deletions: n
 
 const BUTTON = 'px-2 py-0.5 text-xs border border-slate-300 rounded bg-[#f6f8fa] hover:bg-slate-100';
 
-export function DiffViewer({ ticketId, file, focus = null }: DiffViewerProps) {
+export function DiffViewer({ ticketId, file, focus: requestedFocus = null, findings = [] }: DiffViewerProps) {
+  const [jump, setJump] = useState<DiffFocus | null>(null);
+  const focus = jump ?? requestedFocus;
   const [diff, setDiff] = useState<FileDiff | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -271,6 +277,8 @@ export function DiffViewer({ ticketId, file, focus = null }: DiffViewerProps) {
     setViewed(false);
   }, [file.id]);
 
+  useEffect(() => setJump(null), [requestedFocus]);
+
   useEffect(() => {
     if (focus) setCollapsed(false);
   }, [focus]);
@@ -285,6 +293,7 @@ export function DiffViewer({ ticketId, file, focus = null }: DiffViewerProps) {
     });
     target?.scrollIntoView?.({ block: 'center' });
     setHighlightRange(range);
+    if (focus.findingId) return;
     const timer = setTimeout(() => setHighlightRange(null), 2500);
     return () => clearTimeout(timer);
   }, [focus, diff, collapsed]);
@@ -386,6 +395,13 @@ export function DiffViewer({ ticketId, file, focus = null }: DiffViewerProps) {
                   This diff was truncated because it is too large.
                 </p>
               )}
+              <FindingCallouts
+                findings={findings}
+                activeId={focus?.findingId ?? null}
+                onJump={(f) =>
+                  setJump({ startLine: f.start_line, endLine: f.end_line, token: Date.now(), findingId: f.id })
+                }
+              />
               <DiffLines diff={diff.diff} path={file.file_path} mode={mode} highlightRange={highlightRange} />
             </>
           )}

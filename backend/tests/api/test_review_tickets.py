@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from sqlalchemy import select
 
 from review_pilot.models import (
+    AIUsage,
     AnalysisLog,
     AnalysisStatus,
     ChangeType,
@@ -19,6 +20,7 @@ from review_pilot.models import (
     FileReview,
     IngestionStatus,
     PRCommit,
+    ReviewFinding,
     ReviewTicket,
     WorkflowExecution,
 )
@@ -33,7 +35,9 @@ def temporal() -> Iterator[MagicMock]:
         patch("review_pilot.services.ingestion.temporal_client") as mock,
         patch("review_pilot.services.analysis.temporal_client", mock),
         patch("review_pilot.services.understanding.temporal_client", mock),
+        patch("review_pilot.services.findings.temporal_client", mock),
     ):
+        mock.start_findings_workflow = AsyncMock(return_value="wf")
         mock.start_pr_analysis_workflow = AsyncMock(return_value="wf")
         mock.start_file_analysis_workflow = AsyncMock(return_value="wf")
         mock.start_understanding_workflow = AsyncMock(return_value="wf")
@@ -440,6 +444,31 @@ async def test_analysis_log_is_incremental(
     assert (await api.get(f"/review-tickets/{uuid4()}/analysis-log")).status_code == 404
 
 
+async def test_usage_totals_stay_in_native_units(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+) -> None:
+    ticket_id = await _ready_ticket(api, async_db_session)
+    async_db_session.add_all(
+        [
+            AIUsage(ticket_id=ticket_id, stage="summary", label="PR summary", provider="claude",
+                    cost_usd=0.25, input_tokens=10, output_tokens=5, source="native"),
+            AIUsage(ticket_id=ticket_id, stage="file", label="a.py", provider="claude",
+                    cost_usd=0.5, input_tokens=20, output_tokens=7, source="native"),
+            AIUsage(ticket_id=ticket_id, stage="understanding", label="intent", provider="copilot",
+                    aic=3, premium_requests=1, source="partial"),
+        ]
+    )
+    await async_db_session.commit()
+
+    body = (await api.get(f"/review-tickets/{ticket_id}/usage")).json()
+    assert body["claude"] == {"calls": 2, "cost_usd": 0.75, "aic": None, "premium_requests": None,
+                              "input_tokens": 30, "output_tokens": 12}
+    assert body["copilot"]["aic"] == 3 and body["copilot"]["cost_usd"] is None
+    assert body["incomplete"] is True
+    assert [c["label"] for c in body["calls"]] == ["PR summary", "a.py", "intent"]
+    assert (await api.get(f"/review-tickets/{uuid4()}/usage")).status_code == 404
+
+
 async def test_analyze_runs_from_not_started(
     api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
 ) -> None:
@@ -447,6 +476,50 @@ async def test_analyze_runs_from_not_started(
     response = await api.post(f"/review-tickets/{ticket_id}/analyze")
     assert response.status_code == 202
     assert response.json()["analysis_status"] == "pending"
+
+
+async def test_findings_run_list_and_update(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+) -> None:
+    ticket_id = await _ready_ticket(api, async_db_session)
+    response = await api.post(
+        f"/review-tickets/{ticket_id}/findings/run", json={"provider": "copilot", "mode": "per_file"}
+    )
+    assert response.status_code == 202
+    assert response.json()["findings_status"] == "pending"
+    kwargs = temporal.start_findings_workflow.await_args.kwargs
+    assert kwargs["provider"] == "copilot" and kwargs["mode"] == "per_file"
+
+    async_db_session.add_all(
+        [
+            ReviewFinding(ticket_id=ticket_id, position=1, severity="low", category="gap",
+                          title="Low", description="d", file_path="a.py", start_line=1, end_line=2),
+            ReviewFinding(ticket_id=ticket_id, position=2, severity="high", category="bug",
+                          title="High", description="d", file_path="a.py", start_line=5, end_line=6),
+        ]
+    )
+    await async_db_session.commit()
+
+    findings = (await api.get(f"/review-tickets/{ticket_id}/findings")).json()
+    assert [f["title"] for f in findings] == ["High", "Low"]
+
+    patched = await api.patch(
+        f"/review-tickets/{ticket_id}/findings/{findings[0]['id']}", json={"done": True}
+    )
+    assert patched.json()["done"] is True and patched.json()["dismissed"] is False
+    other = await api.patch(f"/review-tickets/{uuid4()}/findings/{findings[0]['id']}", json={"done": True})
+    assert other.status_code == 404
+
+
+async def test_findings_run_rejects_invalid_path(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+) -> None:
+    ticket_id = await _ready_ticket(api, async_db_session)
+    response = await api.post(
+        f"/review-tickets/{ticket_id}/findings/run", json={"local_path": "/definitely/not/here"}
+    )
+    assert response.status_code == 400
+    temporal.start_findings_workflow.assert_not_awaited()
 
 
 async def test_understand_over_limit_requires_confirmation(
@@ -537,3 +610,23 @@ async def test_review_path_listing_and_ticking(
         f"/review-tickets/{ticket_id}/review-path/{steps[0]['id']}", json={"done": True}
     )
     assert patched.status_code == 200 and patched.json()["done"] is True
+
+
+async def test_list_includes_usage_per_ticket(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+) -> None:
+    used = await _ready_ticket(api, async_db_session)
+    async_db_session.add_all(
+        [
+            AIUsage(ticket_id=used, stage="file", provider="claude", cost_usd=0.25, source="native"),
+            AIUsage(ticket_id=used, stage="file", provider="claude", cost_usd=0.5, source="partial"),
+            AIUsage(ticket_id=used, stage="understanding", provider="copilot", aic=3, source="native"),
+        ]
+    )
+    await async_db_session.commit()
+
+    listed = {t["id"]: t["usage"] for t in (await api.get("/review-tickets")).json()}
+    usage = listed[str(used)]
+    assert usage["claude"]["cost_usd"] == 0.75 and usage["claude"]["calls"] == 2
+    assert usage["copilot"]["aic"] == 3 and usage["copilot"]["cost_usd"] is None
+    assert usage["incomplete"] is True

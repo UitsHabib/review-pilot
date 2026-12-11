@@ -51,6 +51,20 @@ class ReviewTicketRepository(BaseRepository[ReviewTicket]):
         await self.session.commit()
         return bool(result.rowcount)
 
+    async def try_begin_findings(self, ticket_id: UUID) -> bool:
+        """Atomically claim the ticket for an AI review unless a run is pending or running."""
+        result = await self.session.execute(
+            update(ReviewTicket)
+            .where(
+                ReviewTicket.id == ticket_id,
+                ReviewTicket.findings_status.not_in([AnalysisStatus.PENDING, AnalysisStatus.RUNNING]),
+            )
+            .values(findings_status=AnalysisStatus.PENDING, findings_error=None)
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.commit()
+        return bool(result.rowcount)
+
     async def try_begin_understanding(self, ticket_id: UUID) -> bool:
         """Atomically claim the ticket for understanding unless a run is pending or running."""
         result = await self.session.execute(

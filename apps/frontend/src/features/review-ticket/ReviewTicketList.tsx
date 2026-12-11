@@ -4,6 +4,7 @@ import { useReview } from '../../context/ReviewContext';
 import { apiClient } from '../../services/api';
 import { ReviewTicketDetail } from './ReviewTicketDetail';
 import { ingestionErrorMessage, ingestionLabel } from './ingestion';
+import { usageSummary } from './usage';
 
 export function ReviewTicketList() {
   const { tickets, isLoading, error, mutate } = useReviewTickets();
@@ -151,6 +152,16 @@ export function ReviewTicketList() {
               {ticket.author ? `By ${ticket.author} • ` : ''}
               {new Date(ticket.created_at).toLocaleDateString()}
             </p>
+            {ticket.usage && (ticket.usage.claude.calls > 0 || ticket.usage.copilot.calls > 0) && (
+              <p
+                data-testid="usage-total"
+                title="Total AI usage: Claude in USD, Copilot in AIC (never combined)"
+                className="text-sm text-slate-600"
+              >
+                AI usage: {usageSummary(ticket.usage)}
+                {ticket.usage.incomplete && ' (incomplete)'}
+              </p>
+            )}
             {ticket.ingestion_status === 'failed' && (
               <p className="text-sm text-red-700 mt-1">
                 {ingestionErrorMessage(ticket.ingestion_error)}

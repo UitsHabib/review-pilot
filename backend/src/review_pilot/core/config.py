@@ -48,3 +48,6 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+# Dedicated queue so other apps sharing this Temporal server never pick up our tasks.
+TASK_QUEUE = "review-pilot"

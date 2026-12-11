@@ -5,6 +5,7 @@ import pytest
 from sqlalchemy import func, select
 
 from review_pilot.models import (
+    AIUsage,
     AnalysisLog,
     AnalysisStatus,
     FileAnalysisStatus,
@@ -15,6 +16,7 @@ from review_pilot.models import (
     ReviewTicketStatus,
 )
 from review_pilot.providers.ai.interfaces import AnalysisResult, BaseAgent
+from review_pilot.providers.ai.usage import Usage
 from review_pilot.workflows.activities import analysis
 from review_pilot.workflows.activities.analysis import (
     analyze_file_batch,
@@ -278,3 +280,17 @@ async def test_activities_write_live_log_lines(
             select(func.count()).select_from(AnalysisLog).where(AnalysisLog.ticket_id == ticket.id)
         )
     assert count == 1
+
+
+async def test_each_call_records_usage(ticket: ReviewTicket, async_session_factory: Any) -> None:
+    class Metered(FakeAgent):
+        async def analyze(self, prompt: str, context: str | None = None, timeout: int | None = None) -> AnalysisResult:
+            result = await super().analyze(prompt, context, timeout)
+            result.usage = Usage(cli="copilot", model="gpt-5", aic=1.5, premium_requests=1, source="native")
+            return result
+
+    with patch.object(analysis, "get_agent", return_value=Metered(['{"summary": "S.", "areas": []}'])):
+        await analyze_pr_summary(str(ticket.id))
+    async with async_session_factory() as session:
+        rows = (await session.execute(select(AIUsage))).scalars().all()
+    assert [(r.stage, r.provider, float(r.aic)) for r in rows] == [("summary", "copilot", 1.5)]

@@ -26,6 +26,9 @@ export function makeTicket(overrides: Partial<ReviewTicket> = {}): ReviewTicket 
     understanding_status: 'not_started',
     understanding_error: null,
     understanding_brief: null,
+    findings_status: 'not_started',
+    findings_error: null,
+    findings_mode: null,
     saved_local_path: null,
     ...overrides,
   };

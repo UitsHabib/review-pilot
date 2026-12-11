@@ -224,6 +224,12 @@ class CopilotAIAgent(BaseAgent):
             return False
 ```
 
+## AI Usage Tracking
+
+Every `agent.analyze()` call returns `AnalysisResult.usage` (`providers/ai/usage.py`) in the CLI's native units: Claude reports USD and tokens (from `--output-format json`), Copilot reports AIC, premium requests and tokens (from `--usage-output-file`). The two are never converted or summed together.
+
+The summary, per-file analysis and understanding activities store one `ai_usage` row per call (including malformed-output retries). `GET /review-tickets/{id}/usage` returns per-provider totals and the per-call list, shown as the collapsible "AI usage" panel on the ticket. Usage is best-effort: a call whose usage cannot be read is stored as `unavailable`/`partial` and the ticket is flagged `incomplete`.
+
 ## Usage in Workflows
 
 Agents typically run in Temporal activities, not HTTP handlers:
