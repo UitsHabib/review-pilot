@@ -1,4 +1,11 @@
 from review_pilot.schemas.health import HealthCheckResponse
+from review_pilot.schemas.review_comment import (
+    CommentCreate,
+    CommentResponse,
+    CommentUpdate,
+    SubmitReviewRequest,
+    SubmitReviewResponse,
+)
 from review_pilot.schemas.review_ticket import (
     AIUsageCall,
     AIUsageResponse,
@@ -35,6 +42,11 @@ __all__ = [
     "FindingResponse",
     "FindingsRequest",
     "FindingUpdate",
+    "CommentCreate",
+    "CommentResponse",
+    "CommentUpdate",
+    "SubmitReviewRequest",
+    "SubmitReviewResponse",
     "Range",
     "ReviewStepResponse",
     "ReviewStepUpdate",

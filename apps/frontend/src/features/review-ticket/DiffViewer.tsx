@@ -1,9 +1,10 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import hljs from 'highlight.js/lib/common';
 import 'highlight.js/styles/github.css';
 import { apiClient } from '../../services/api';
-import { ChangedFile, FileDiff, Finding } from '../../types/api';
+import { ChangedFile, FileDiff, Finding, ReviewComment } from '../../types/api';
 import { AnalysisBadges, AnalysisRationale } from './analysis';
+import { CommentComposer, CommentThread, ReviewCommentsContext, commentLines } from './comments';
 import { FindingCallout } from './findings';
 import { DiffRow, Hunk, RowKind, parseDiff, toSplitRows } from './parseDiff';
 
@@ -82,12 +83,100 @@ function CodeCell({ row, language }: { row: DiffRow; language: string }) {
   );
 }
 
+interface LineSpan {
+  start: number;
+  end: number;
+}
+
+interface Commenting {
+  comments: ReviewComment[];
+  composer: LineSpan | null;
+  selection: LineSpan | null;
+  onPointerDown: (line: number, extend: boolean) => void;
+  onPointerEnter: (line: number) => void;
+  onSave: (body: string) => Promise<void>;
+  onCancel: () => void;
+  onEdit: (id: string, body: string) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+}
+
 interface Annotations {
   byLine: Map<number, Finding[]>;
   activeId: string | null;
   onJump: (f: Finding) => void;
   onClear: () => void;
   highlighted: boolean;
+  commenting?: Commenting;
+}
+
+function selectedClass(line: number | null, annotations?: Annotations): string {
+  const span = annotations?.commenting?.selection;
+  return span && line !== null && line >= span.start && line <= span.end ? '!bg-blue-200' : '';
+}
+
+// The "+" shown on hover over a new-file line number, like GitHub's comment button.
+function NewLineGutter({
+  line,
+  className,
+  annotations,
+}: {
+  line: number | null;
+  className: string;
+  annotations?: Annotations;
+}) {
+  const commenting = annotations?.commenting;
+  return (
+    <td className={`${className} relative`}>
+      {commenting && line !== null && (
+        <button
+          type="button"
+          aria-label={`Comment on line ${line}`}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            commenting.onPointerDown(line, e.shiftKey);
+          }}
+          className="absolute left-1 top-0 hidden group-hover:block w-4 h-4 leading-4 text-center rounded bg-blue-600 text-white"
+        >
+          +
+        </button>
+      )}
+      {line ?? ''}
+    </td>
+  );
+}
+
+// Comments and the composer for a line render directly beneath it.
+function CommentRows({
+  line,
+  annotations,
+  colSpan,
+  offset = 0,
+}: {
+  line: number | null;
+  annotations?: Annotations;
+  colSpan: number;
+  offset?: number;
+}) {
+  const commenting = annotations?.commenting;
+  if (!commenting || line === null) return null;
+  const here = commenting.comments.filter((c) => c.end_line === line);
+  const composing = commenting.composer?.end === line ? commenting.composer : null;
+  if (here.length === 0 && !composing) return null;
+  return (
+    <tr className="diff-comments">
+      {offset > 0 && <td colSpan={offset} className="bg-[#f6f8fa]" />}
+      <td colSpan={colSpan} className="p-0 font-sans whitespace-normal bg-white">
+        <CommentThread comments={here} onEdit={commenting.onEdit} onDelete={commenting.onDelete} />
+        {composing && (
+          <CommentComposer
+            label={commentLines({ start_line: composing.start, end_line: composing.end })}
+            onSubmit={commenting.onSave}
+            onCancel={commenting.onCancel}
+          />
+        )}
+      </td>
+    </tr>
+  );
 }
 
 // Each finding sits directly above the first changed row at or after its start line.
@@ -155,14 +244,20 @@ function UnifiedTable({
                 <AnnotationRow line={row.newLine} annotations={annotations} colSpan={3} />
                 <tr
                   data-new-line={row.newLine ?? undefined}
-                  className={`diff-line ${ROW_STYLES[row.kind].row} ${highlightClass(row.newLine, highlightRange)}`}
+                  onMouseEnter={() => row.newLine !== null && annotations?.commenting?.onPointerEnter(row.newLine)}
+                  className={`group diff-line ${ROW_STYLES[row.kind].row} ${highlightClass(row.newLine, highlightRange)} ${selectedClass(row.newLine, annotations)}`}
                 >
                   <td className={`${GUTTER} ${ROW_STYLES[row.kind].gutter}`}>{row.oldLine ?? ''}</td>
-                  <td className={`${GUTTER} ${ROW_STYLES[row.kind].gutter}`}>{row.newLine ?? ''}</td>
+                  <NewLineGutter
+                    line={row.newLine}
+                    className={`${GUTTER} ${ROW_STYLES[row.kind].gutter}`}
+                    annotations={annotations}
+                  />
                   <td className="px-2 whitespace-pre">
                     <CodeCell row={row} language={language} />
                   </td>
                 </tr>
+                <CommentRows line={row.newLine} annotations={annotations} colSpan={3} />
               </Fragment>
             ))}
           </Fragment>
@@ -176,10 +271,12 @@ function SplitHalf({
   row,
   side,
   language,
+  annotations,
 }: {
   row: DiffRow | null;
   side: 'left' | 'right';
   language: string;
+  annotations?: Annotations;
 }) {
   if (!row) {
     return (
@@ -193,7 +290,11 @@ function SplitHalf({
   const number = side === 'left' ? row.oldLine : row.newLine;
   return (
     <>
-      <td className={`${GUTTER} ${styles.gutter}`}>{number ?? ''}</td>
+      {side === 'right' ? (
+        <NewLineGutter line={row.newLine} className={`${GUTTER} ${styles.gutter}`} annotations={annotations} />
+      ) : (
+        <td className={`${GUTTER} ${styles.gutter}`}>{number ?? ''}</td>
+      )}
       <td className={`px-2 whitespace-pre w-1/2 ${styles.row}`}>
         <CodeCell row={row} language={language} />
       </td>
@@ -214,6 +315,13 @@ function SplitTable({
 }) {
   return (
     <table className="w-full table-fixed border-collapse text-xs font-mono">
+      {/* Fixed layout reads widths from the first row, which may be a spanning header or comment row. */}
+      <colgroup>
+        <col style={{ width: 50 }} />
+        <col />
+        <col style={{ width: 50 }} />
+        <col />
+      </colgroup>
       <tbody>
         {hunks.map((hunk, h) => (
           <Fragment key={h}>
@@ -230,11 +338,15 @@ function SplitTable({
                 <AnnotationRow line={pair.right?.newLine ?? null} annotations={annotations} colSpan={4} />
                 <tr
                   data-new-line={pair.right?.newLine ?? undefined}
-                  className={`diff-line ${highlightClass(pair.right?.newLine ?? null, highlightRange)}`}
+                  onMouseEnter={() =>
+                    pair.right?.newLine != null && annotations?.commenting?.onPointerEnter(pair.right.newLine)
+                  }
+                  className={`group diff-line ${highlightClass(pair.right?.newLine ?? null, highlightRange)} ${selectedClass(pair.right?.newLine ?? null, annotations)}`}
                 >
                   <SplitHalf row={pair.left} side="left" language={language} />
-                  <SplitHalf row={pair.right} side="right" language={language} />
+                  <SplitHalf row={pair.right} side="right" language={language} annotations={annotations} />
                 </tr>
+                <CommentRows line={pair.right?.newLine ?? null} annotations={annotations} colSpan={2} offset={2} />
               </Fragment>
             ))}
           </Fragment>
@@ -253,6 +365,7 @@ export function DiffLines({
   activeFindingId = null,
   onJump = () => undefined,
   onClear = () => undefined,
+  commenting,
 }: {
   diff: string;
   path: string;
@@ -262,21 +375,23 @@ export function DiffLines({
   activeFindingId?: string | null;
   onJump?: (f: Finding) => void;
   onClear?: () => void;
+  commenting?: Commenting;
 }) {
   const language = languageFor(path);
   const hunks = useMemo(() => parseDiff(diff), [diff]);
   const annotations = useMemo<Annotations | undefined>(
     () =>
-      findings.length
+      findings.length || commenting
         ? {
             byLine: groupFindings(hunks, findings),
             activeId: activeFindingId,
             onJump,
             onClear,
             highlighted: highlightRange !== null,
+            commenting,
           }
         : undefined,
-    [hunks, findings, activeFindingId, onJump, onClear, highlightRange]
+    [hunks, findings, activeFindingId, onJump, onClear, highlightRange, commenting]
   );
   return (
     <div className="overflow-x-auto">
@@ -321,6 +436,48 @@ export function DiffViewer({ ticketId, file, focus: requestedFocus = null, findi
   const [copied, setCopied] = useState(false);
   const [highlightRange, setHighlightRange] = useState<LineRange>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const commentsApi = useContext(ReviewCommentsContext);
+  const [composer, setComposer] = useState<LineSpan | null>(null);
+  const [drag, setDrag] = useState<{ anchor: number; current: number } | null>(null);
+
+  // Releasing the mouse anywhere finishes a drag-selection and opens the composer.
+  useEffect(() => {
+    if (!drag) return;
+    const finish = () => {
+      setComposer({ start: Math.min(drag.anchor, drag.current), end: Math.max(drag.anchor, drag.current) });
+      setDrag(null);
+    };
+    window.addEventListener('mouseup', finish);
+    return () => window.removeEventListener('mouseup', finish);
+  }, [drag]);
+
+  const commenting = useMemo<Commenting | undefined>(() => {
+    if (!commentsApi) return undefined;
+    return {
+      comments: commentsApi.comments.filter((c) => c.file_path === file.file_path),
+      composer,
+      selection: drag
+        ? { start: Math.min(drag.anchor, drag.current), end: Math.max(drag.anchor, drag.current) }
+        : composer,
+      onPointerDown: (line, extend) => {
+        if (extend && composer) {
+          setComposer({ start: Math.min(composer.start, line), end: Math.max(composer.end, line) });
+        } else {
+          setComposer(null);
+          setDrag({ anchor: line, current: line });
+        }
+      },
+      onPointerEnter: (line) => setDrag((d) => (d ? { ...d, current: line } : d)),
+      onSave: async (body) => {
+        if (!composer) return;
+        await commentsApi.add(file.file_path, composer.start, composer.end, body);
+        setComposer(null);
+      },
+      onCancel: () => setComposer(null),
+      onEdit: commentsApi.edit,
+      onDelete: commentsApi.remove,
+    };
+  }, [commentsApi, composer, drag, file.file_path]);
 
   const load = useCallback(() => {
     let cancelled = false;
@@ -478,6 +635,7 @@ export function DiffViewer({ ticketId, file, focus: requestedFocus = null, findi
                 mode={mode}
                 highlightRange={highlightRange}
                 findings={findings}
+                commenting={commenting}
                 onClear={() => setHighlightRange(null)}
                 activeFindingId={focus?.findingId ?? null}
                 onJump={(f) =>

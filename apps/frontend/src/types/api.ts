@@ -114,6 +114,30 @@ export interface Finding {
   dismissed: boolean;
 }
 
+export interface ReviewComment {
+  id: string;
+  file_path: string;
+  start_line: number;
+  end_line: number;
+  body: string;
+  created_at: string;
+  posted_at: string | null;
+  github_url: string | null;
+}
+
+export type ReviewEvent = 'REQUEST_CHANGES' | 'COMMENT' | 'APPROVE';
+
+export interface SubmitReviewRequest {
+  event: ReviewEvent;
+  summary: string;
+  confirmed: boolean;
+}
+
+export interface SubmitReviewResponse {
+  review_url: string | null;
+  posted: number;
+}
+
 export interface FindingsRequest {
   provider: AnalysisProvider;
   local_path: string | null;

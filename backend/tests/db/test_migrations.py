@@ -64,6 +64,17 @@ EXPECTED_COLUMNS = {
         "analysis_error",
     },
     "analysis_logs": {"id", "ticket_id", "message", "created_at"},
+    "review_comments": {
+        "id",
+        "ticket_id",
+        "file_path",
+        "start_line",
+        "end_line",
+        "body",
+        "created_at",
+        "posted_at",
+        "github_url",
+    },
     "review_findings": {
         "id",
         "ticket_id",

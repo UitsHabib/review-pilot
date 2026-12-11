@@ -6,7 +6,7 @@ from review_pilot.core.config import settings
 from review_pilot.core.logging import setup_logging
 from review_pilot.core.exceptions import register_exception_handlers
 from review_pilot.providers.ai import subprocess_manager
-from review_pilot.api.routes import health, review_tickets
+from review_pilot.api.routes import health, review_comments, review_tickets
 from review_pilot.workflows import temporal_client
 
 logger = logging.getLogger(__name__)
@@ -42,6 +42,7 @@ def create_app() -> FastAPI:
     # Include routes
     app.include_router(health.router)
     app.include_router(review_tickets.router)
+    app.include_router(review_comments.router)
 
     # Startup and shutdown events
     @app.on_event("startup")

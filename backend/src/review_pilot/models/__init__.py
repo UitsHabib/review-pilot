@@ -17,11 +17,13 @@ from review_pilot.models.ai_usage import AIUsage
 from review_pilot.models.pr_commit import PRCommit
 from review_pilot.models.analysis_log import AnalysisLog
 from review_pilot.models.repository_setting import RepositorySetting
+from review_pilot.models.review_comment import ReviewComment
 from review_pilot.models.review_finding import ReviewFinding
 from review_pilot.models.review_step import ReviewStep
 from review_pilot.models.workflow_execution import WorkflowExecution
 
 __all__ = [
+    "ReviewComment",
     "ReviewFinding",
     "RepositorySetting",
     "ReviewStep",

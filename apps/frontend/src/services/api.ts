@@ -11,8 +11,11 @@ import {
   ExpectationInput,
   Finding,
   FindingsRequest,
+  ReviewComment,
   ReviewStep,
   ReviewTicketDetail,
+  SubmitReviewRequest,
+  SubmitReviewResponse,
   UnderstandRequest,
 } from '../types/api';
 
@@ -74,6 +77,7 @@ class APIClient {
         throw await toApiError(response);
       }
 
+      if (response.status === 204) return undefined as T;
       return await response.json() as T;
     } finally {
       clearTimeout(timeoutId);
@@ -149,6 +153,38 @@ class APIClient {
 
   async runFindings(id: string, request: FindingsRequest): Promise<ReviewTicket> {
     return this.request<ReviewTicket>(`/review-tickets/${id}/findings/run`, {
+      method: 'POST',
+      body: JSON.stringify(request),
+    });
+  }
+
+  async getComments(id: string): Promise<ReviewComment[]> {
+    return this.request<ReviewComment[]>(`/review-tickets/${id}/comments`);
+  }
+
+  async createComment(
+    id: string,
+    comment: { file_path: string; start_line: number; end_line: number; body: string }
+  ): Promise<ReviewComment> {
+    return this.request<ReviewComment>(`/review-tickets/${id}/comments`, {
+      method: 'POST',
+      body: JSON.stringify(comment),
+    });
+  }
+
+  async updateComment(id: string, commentId: string, body: string): Promise<ReviewComment> {
+    return this.request<ReviewComment>(`/review-tickets/${id}/comments/${commentId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ body }),
+    });
+  }
+
+  async deleteComment(id: string, commentId: string): Promise<void> {
+    await this.request<void>(`/review-tickets/${id}/comments/${commentId}`, { method: 'DELETE' });
+  }
+
+  async submitReview(id: string, request: SubmitReviewRequest): Promise<SubmitReviewResponse> {
+    return this.request<SubmitReviewResponse>(`/review-tickets/${id}/review/submit`, {
       method: 'POST',
       body: JSON.stringify(request),
     });

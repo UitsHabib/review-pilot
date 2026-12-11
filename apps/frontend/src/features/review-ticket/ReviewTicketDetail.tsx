@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAnalysisLog } from '../../hooks/useAnalysisLog';
 import { useAiUsage } from '../../hooks/useAiUsage';
 import { useFindings } from '../../hooks/useFindings';
+import { useReviewComments } from '../../hooks/useReviewComments';
 import { useTicketDetail } from '../../hooks/useTicketDetail';
 import { apiClient } from '../../services/api';
 import { AnalysisProvider, ChangedFile, Evidence, FileSort, Finding, ReviewStep } from '../../types/api';
@@ -23,6 +24,7 @@ import {
   ReviewPathPanel,
   UnderstandingSection,
 } from './understanding';
+import { ReviewCommentsApi, ReviewCommentsContext, SubmitReviewBar } from './comments';
 import { FindingsPanel, FindingsSection, hasFindingsResults, isFindingsActive } from './findings';
 import { ingestionErrorMessage, ingestionLabel } from './ingestion';
 import { UsagePanel } from './usage';
@@ -135,6 +137,30 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
     findingsNow,
     ticket?.findings_status ?? 'not_started'
   );
+  const { comments, mutate: mutateComments } = useReviewComments(
+    ticketId,
+    ticket?.ingestion_status === 'completed'
+  );
+  const commentsApi: ReviewCommentsApi = {
+    comments,
+    add: async (filePath, startLine, endLine, body) => {
+      await apiClient.createComment(ticketId, {
+        file_path: filePath,
+        start_line: startLine,
+        end_line: endLine,
+        body,
+      });
+      await mutateComments();
+    },
+    edit: async (id, body) => {
+      await apiClient.updateComment(ticketId, id, body);
+      await mutateComments();
+    },
+    remove: async (id) => {
+      await apiClient.deleteComment(ticketId, id);
+      await mutateComments();
+    },
+  };
   const [showOutput, setShowOutput] = useState(false);
   const usage = useAiUsage(
     ticketId,
@@ -465,7 +491,14 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
       )}
 
       {tab === 'files' && (
+        <ReviewCommentsContext.Provider value={commentsApi}>
         <div role="tabpanel" aria-labelledby="tab-files" className="space-y-3">
+          <SubmitReviewBar
+            ticketId={ticket.id}
+            prNumber={ticket.github_pr_id}
+            comments={comments}
+            onSubmitted={mutateComments}
+          />
           {analysisReady ? (
             <label className="flex items-center gap-2 text-sm text-slate-700">
               Sort by
@@ -535,6 +568,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
             </div>
           </div>
         </div>
+        </ReviewCommentsContext.Provider>
       )}
     </div>
   );
