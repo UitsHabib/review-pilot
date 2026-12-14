@@ -6,6 +6,17 @@ from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
 
+# If this backend process was itself started from inside a Claude Code session, these leak into
+# every spawned subprocess and make an AI provider call behave as a nested child of whatever
+# account/session launched the backend, instead of a fresh one. Stripped before any explicit
+# `env` override (e.g. a per-account CLAUDE_CONFIG_DIR) is applied.
+AMBIENT_CLAUDE_SESSION_VAR_PREFIXES = ("CLAUDE", "AI_AGENT")
+
+
+def _base_env() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items()
+            if not any(k.startswith(p) for p in AMBIENT_CLAUDE_SESSION_VAR_PREFIXES)}
+
 
 @dataclass
 class ProcessResult:
@@ -38,7 +49,7 @@ class SubprocessManager:
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 cwd=cwd,
-                env={**os.environ, **env} if env else None,
+                env={**_base_env(), **env} if env else _base_env(),
             )
 
             stdout, stderr = await asyncio.wait_for(
