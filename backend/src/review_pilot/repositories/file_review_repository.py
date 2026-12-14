@@ -3,7 +3,7 @@ from typing import Any
 from uuid import UUID
 from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from review_pilot.models import FileImportance, FileReview
+from review_pilot.models import FileAnalysisStatus, FileImportance, FileReview, FileReviewStatus
 from review_pilot.repositories.base_repository import BaseRepository
 
 _UPDATABLE_FIELDS = (
@@ -54,12 +54,22 @@ class FileReviewRepository(BaseRepository[FileReview]):
         )
         return result.scalars().first()
 
+    @staticmethod
+    def _reset_review_state(row: FileReview) -> None:
+        """Drop results computed from a diff that no longer matches the PR."""
+        row.status = FileReviewStatus.NOT_REVIEWED
+        row.reviewed_at = None
+        row.risk_score = 0.0
+        row.rationale = row.role = row.contribution = None
+        row.analysis_status = FileAnalysisStatus.PENDING
+        row.analysis_error = None
+
     async def upsert_files(
         self, ticket_id: UUID, files: list[dict[str, Any]]
     ) -> tuple[int, int, int]:
         """Sync a ticket's files with `files` (keyed by file_path).
 
-        Returns (created, updated, deleted). Review state on existing rows is kept.
+        Returns (created, updated, deleted). Review state on existing rows is kept unless their diff changed.
         """
         result = await self.session.execute(
             select(FileReview).where(FileReview.ticket_id == ticket_id)
@@ -74,6 +84,8 @@ class FileReviewRepository(BaseRepository[FileReview]):
             if row is None:
                 new_rows.append({"ticket_id": ticket_id, **data})
                 continue
+            if "diff" in data and row.diff != data["diff"]:
+                self._reset_review_state(row)
             for field in _UPDATABLE_FIELDS:
                 if field in data:
                     setattr(row, field, data[field])

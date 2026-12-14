@@ -74,6 +74,10 @@ class ReviewTicket(Base):
     additions: Mapped[int | None] = mapped_column(Integer, nullable=True)
     deletions: Mapped[int | None] = mapped_column(Integer, nullable=True)
     head_sha: Mapped[str | None] = mapped_column(String, nullable=True)
+    # PR head each analysis ran against; differs from head_sha once the PR moves on.
+    analysis_head_sha: Mapped[str | None] = mapped_column(String, nullable=True)
+    understanding_head_sha: Mapped[str | None] = mapped_column(String, nullable=True)
+    findings_head_sha: Mapped[str | None] = mapped_column(String, nullable=True)
     ingestion_status: Mapped[IngestionStatus] = mapped_column(
         SQLEnum(IngestionStatus, values_callable=_enum_values),
         nullable=False,

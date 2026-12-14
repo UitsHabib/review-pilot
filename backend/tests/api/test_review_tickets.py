@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from sqlalchemy import select
 
 from review_pilot.models import (
@@ -42,6 +42,12 @@ def temporal() -> Iterator[MagicMock]:
         mock.start_file_analysis_workflow = AsyncMock(return_value="wf")
         mock.start_understanding_workflow = AsyncMock(return_value="wf")
         mock.is_workflow_running = AsyncMock(return_value=True)
+        yield mock
+
+
+@pytest.fixture(autouse=True)
+def fresh() -> Iterator[AsyncMock]:
+    with patch("review_pilot.api.routes.review_tickets.ensure_fresh", AsyncMock(return_value=False)) as mock:
         yield mock
 
 
@@ -642,3 +648,33 @@ async def test_update_priority(api: httpx.AsyncClient, temporal: MagicMock) -> N
     assert (await api.get(f"/review-tickets/{ticket['id']}")).json()["priority"] == "P0"
 
     assert (await api.patch(f"/review-tickets/{ticket['id']}", json={"priority": "P9"})).status_code == 422
+
+
+async def test_analysis_runs_check_the_pr_head_and_record_it(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any, fresh: AsyncMock
+) -> None:
+    ticket_id = await _ready_ticket(api, async_db_session)
+    row = await async_db_session.get(ReviewTicket, ticket_id)
+    row.head_sha = "abc123"
+    await async_db_session.commit()
+
+    body = {"provider": "claude", "mode": "per_file"}
+    assert (await api.post(f"/review-tickets/{ticket_id}/analyze")).status_code == 202
+    assert (await api.post(f"/review-tickets/{ticket_id}/understand", json={"confirmed": True})).status_code == 202
+    assert (await api.post(f"/review-tickets/{ticket_id}/findings/run", json={**body, "confirmed": True})).status_code == 202
+
+    assert fresh.await_count == 3
+    data = (await api.get(f"/review-tickets/{ticket_id}")).json()
+    assert data["analysis_head_sha"] == data["understanding_head_sha"] == data["findings_head_sha"] == "abc123"
+
+
+async def test_run_is_refused_when_latest_changes_cannot_be_fetched(
+    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any, fresh: AsyncMock
+) -> None:
+    fresh.side_effect = HTTPException(status_code=502, detail="Could not fetch")
+    ticket_id = await _ready_ticket(api, async_db_session)
+
+    response = await api.post(f"/review-tickets/{ticket_id}/analyze")
+
+    assert response.status_code == 502
+    temporal.start_file_analysis_workflow.assert_not_awaited()

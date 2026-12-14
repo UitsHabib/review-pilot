@@ -66,6 +66,7 @@ async def prepare_findings(
         ticket.findings_workflow_id = workflow_id
         ticket.findings_mode = mode
         pr_number = ticket.github_pr_id
+        head_sha = ticket.head_sha
 
         files = _analysable(await FileReviewRepository(session).get_all_by_ticket(ticket_uuid))
         size = 1 if mode == PER_FILE else settings.understanding_group_size
@@ -85,7 +86,9 @@ async def prepare_findings(
     if local_path and remote:
         await _log(ticket_uuid, f"$ git: checking out PR #{pr_number} into a temporary worktree…")
         try:
-            worktree = await create_worktree(local_path, remote, _worktree_key(ticket_id), pr_number)
+            worktree = await create_worktree(
+                local_path, remote, _worktree_key(ticket_id), pr_number, head_sha
+            )
         except WorktreeError as exc:
             await _log(ticket_uuid, f"✗ worktree: {_snippet(str(exc), 250)}")
             await remove_worktree(local_path, _worktree_key(ticket_id))

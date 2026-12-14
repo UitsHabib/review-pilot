@@ -221,6 +221,18 @@ async def fetch_pr_metadata(pr_url: str) -> GitHubPRMetadata:
     )
 
 
+async def fetch_head_sha(pr_url: str) -> str:
+    """The PR's current head commit, read live from GitHub."""
+    _parse_pr_url_or_raise(pr_url)
+    stdout = await _run_gh(["pr", "view", pr_url, "--json", "headRefOid"])
+    try:
+        return str(json.loads(stdout).get("headRefOid") or "")
+    except json.JSONDecodeError as exc:
+        raise ApplicationError(
+            f"Invalid JSON from GitHub CLI: {exc}", type=IngestionErrorCode.UNKNOWN.value
+        ) from exc
+
+
 def _truncate_utf8(text: str, max_bytes: int) -> tuple[str, bool]:
     encoded = text.encode("utf-8")
     if len(encoded) <= max_bytes:

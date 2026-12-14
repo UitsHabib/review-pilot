@@ -5,6 +5,7 @@ from sqlalchemy import case, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from review_pilot.core.exceptions import IngestionErrorCode
+from review_pilot.services.freshness import ensure_fresh
 from review_pilot.db.session import get_db
 from review_pilot.providers.ai.registry import provider_exists
 from review_pilot.models import (
@@ -159,6 +160,7 @@ async def analyze_review_ticket(
 
     if await is_analysis_active(ticket):
         raise HTTPException(status_code=409, detail="Analysis is already running")
+    await ensure_fresh(ticket, db)
     if ticket.analysis_status in (AnalysisStatus.PENDING, AnalysisStatus.RUNNING):
         ticket.analysis_status = AnalysisStatus.FAILED
         await db.commit()
@@ -167,6 +169,7 @@ async def analyze_review_ticket(
         raise HTTPException(status_code=409, detail="Analysis is already running")
 
     await db.refresh(ticket)
+    ticket.analysis_head_sha = ticket.head_sha
     await start_analysis(
         ticket,
         db,
@@ -250,6 +253,7 @@ async def understand_review_ticket(
     if await is_understanding_active(ticket):
         raise HTTPException(status_code=409, detail="Understanding is already running")
 
+    await ensure_fresh(ticket, db)
     if not request.recheck and not request.confirmed:
         size = await measure_pr(db, ticket)
         if size.over_limit:
@@ -291,6 +295,7 @@ async def understand_review_ticket(
         await save_path(db, ticket.repository, local_path)
 
     await db.refresh(ticket)
+    ticket.understanding_head_sha = ticket.head_sha
     await start_understanding(
         ticket, db, request.provider, local_path, remote, recheck=request.recheck
     )
@@ -415,6 +420,7 @@ async def run_findings(
     if await is_findings_active(ticket):
         raise HTTPException(status_code=409, detail="The review is already running")
 
+    await ensure_fresh(ticket, db)
     if not request.confirmed:
         size = await measure_pr(db, ticket)
         if size.over_limit:
@@ -449,6 +455,7 @@ async def run_findings(
         await save_path(db, ticket.repository, local_path)
 
     await db.refresh(ticket)
+    ticket.findings_head_sha = ticket.head_sha
     await start_findings(ticket, db, request.provider, local_path, remote, request.mode)
     response = ReviewTicketResponse.model_validate(ticket)
     response.saved_local_path = await get_saved_path(db, ticket.repository)

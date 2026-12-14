@@ -56,14 +56,37 @@ async def validate_local_repo(path: str, repository: str) -> tuple[str, str]:
     raise WorktreeError(f"No remote of {path} points at {repository}")
 
 
-async def create_worktree(local_path: str, remote: str, ticket_id: str, pr_number: int) -> str:
-    """Check out the PR head into a detached worktree owned by this app."""
+async def create_worktree(
+    local_path: str, remote: str, ticket_id: str, pr_number: int, head_sha: str | None = None
+) -> str:
+    """Check out the PR into a detached worktree owned by this app.
+
+    With `head_sha` the checkout is pinned to that commit, so it matches the diff the
+    ticket stored even if the PR has moved since.
+    """
     dest = worktree_path(ticket_id)
     await remove_worktree(local_path, ticket_id)
     dest.parent.mkdir(parents=True, exist_ok=True)
     await _git(local_path, "fetch", remote, f"pull/{pr_number}/head", timeout=300)
-    await _git(local_path, "worktree", "add", "--detach", str(dest), "FETCH_HEAD", timeout=300)
+    target = head_sha or "FETCH_HEAD"
+    if head_sha and not await _has_commit(local_path, head_sha):
+        try:
+            await _git(local_path, "fetch", remote, head_sha, timeout=300)
+        except WorktreeError:
+            raise WorktreeError(
+                f"Commit {head_sha[:7]} of PR #{pr_number} is no longer available from {remote}; "
+                "refresh the ticket and try again"
+            ) from None
+    await _git(local_path, "worktree", "add", "--detach", str(dest), target, timeout=300)
     return str(dest)
+
+
+async def _has_commit(repo: str, sha: str) -> bool:
+    try:
+        await _git(repo, "cat-file", "-e", f"{sha}^{{commit}}")
+    except WorktreeError:
+        return False
+    return True
 
 
 async def remove_worktree(local_path: str | None, ticket_id: str) -> None:

@@ -29,6 +29,7 @@ import { ReviewCommentsApi, ReviewCommentsContext, SubmitReviewBar } from './com
 import { FindingsPanel, FindingsSection, hasFindingsResults, isFindingsActive } from './findings';
 import { ingestionErrorMessage, ingestionLabel } from './ingestion';
 import { PrioritySelect } from './PrioritySelect';
+import { OutdatedNotice, isOutdated } from './outdated';
 import { Markdown } from './markdown';
 import { UsagePanel } from './usage';
 
@@ -441,6 +442,9 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
                   file&apos;s risk and importance so you know where to look
                   first.
                 </p>
+              )}
+              {ticket.analysis_summary && !analyzing && isOutdated(ticket.analysis_head_sha, ticket.head_sha) && (
+                <OutdatedNotice what="analysis" />
               )}
               {ticket.analysis_summary && (
                 <AnalysisSummary

@@ -15,6 +15,7 @@ import {
   ReviewTicketDetail,
 } from '../../types/api';
 import { AnalysisTerminal } from './analysis';
+import { OutdatedNotice, isOutdated } from './outdated';
 
 const ERROR_MESSAGES: Record<string, string> = {
   cli_error: 'The AI CLI failed. Check that it is installed and signed in, or try the other provider.',
@@ -369,6 +370,9 @@ export function FindingsSection({
         <p className="text-sm text-slate-600">
           The review finished with problems, so some files may be missing. {findingsErrorMessage(ticket.findings_error)}
         </p>
+      )}
+      {hasFindingsResults(ticket) && !active && isOutdated(ticket.findings_head_sha, ticket.head_sha) && (
+        <OutdatedNotice what="review" />
       )}
       {error && <p className="text-sm text-red-700">{error}</p>}
 

@@ -16,6 +16,7 @@ import {
   UnderstandRequest,
 } from '../../types/api';
 import { AnalysisTerminal } from './analysis';
+import { OutdatedNotice, isOutdated } from './outdated';
 
 const ERROR_MESSAGES: Record<string, string> = {
   cli_error: 'The AI CLI failed. Check that it is installed and signed in, or try the other provider.',
@@ -583,6 +584,10 @@ export function UnderstandingSection({
           </p>
           <AnalysisTerminal lines={lines} running />
         </div>
+      )}
+
+      {showBrief && !active && isOutdated(ticket.understanding_head_sha, ticket.head_sha) && (
+        <OutdatedNotice what="understanding" />
       )}
 
       {showBrief && ticket.understanding_brief && (

@@ -178,6 +178,7 @@ async def prepare_understanding(
         ticket.understanding_error = None
         ticket.understanding_workflow_id = workflow_id
         pr_number = ticket.github_pr_id
+        head_sha = ticket.head_sha
 
         files = await FileReviewRepository(session).get_all_by_ticket(ticket_uuid)
         analysable = _analysable(files)
@@ -213,7 +214,7 @@ async def prepare_understanding(
     if local_path and remote:
         await _log(ticket_uuid, f"$ git: checking out PR #{pr_number} into a temporary worktree…")
         try:
-            worktree = await create_worktree(local_path, remote, ticket_id, pr_number)
+            worktree = await create_worktree(local_path, remote, ticket_id, pr_number, head_sha)
         except WorktreeError as exc:
             await _log(ticket_uuid, f"✗ worktree: {_snippet(str(exc), 250)}")
             await remove_worktree(local_path, ticket_id)

@@ -21,6 +21,9 @@ export interface ReviewTicket {
   additions: number | null;
   deletions: number | null;
   head_sha: string | null;
+  analysis_head_sha?: string | null;
+  understanding_head_sha?: string | null;
+  findings_head_sha?: string | null;
   ingestion_status: IngestionStatus;
   ingestion_error: string | null;
   analysis_status: AnalysisStatus;

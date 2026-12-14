@@ -34,6 +34,9 @@ class ReviewTicketResponse(BaseModel):
     additions: int | None
     deletions: int | None
     head_sha: str | None
+    analysis_head_sha: str | None = None
+    understanding_head_sha: str | None = None
+    findings_head_sha: str | None = None
     ingestion_status: str
     ingestion_error: str | None
     analysis_status: str
