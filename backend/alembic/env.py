@@ -1,6 +1,5 @@
 import os
 import sys
-import asyncio
 from logging.config import fileConfig
 
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -9,6 +8,7 @@ from alembic import context
 # Add src directory to path for imports
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
+from review_pilot.core import event_loop
 from review_pilot.core.config import settings
 from review_pilot.db.base import Base
 
@@ -58,4 +58,4 @@ async def run_migrations_online() -> None:
 if context.is_offline_mode():
     run_migrations_offline()
 else:
-    asyncio.run(run_migrations_online())
+    event_loop.run(run_migrations_online())
