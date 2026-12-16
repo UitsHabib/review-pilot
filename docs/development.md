@@ -27,6 +27,13 @@
    # Edit .env.local with local PostgreSQL credentials if needed
    ```
 
+   `.env.local` is read from the repo root or from `backend/` (which wins if both exist), whatever
+   directory a command runs from. Environment variables override both.
+
+   `DATABASE_URL` uses the psycopg 3 driver (`postgresql+psycopg://`). `postgresql+asyncpg://` and
+   bare `postgresql://` URLs are converted to it at startup, with a warning. Only the scheme
+   changes: asyncpg-only query options such as `ssl=` are not translated (psycopg uses `sslmode=`).
+
 3. **Start infrastructure**:
    ```bash
    docker compose up -d
@@ -191,7 +198,7 @@ const { data, error, isLoading, mutate } = useSWR(
 ## Troubleshooting
 
 ### "Command gh not found"
-Install: `brew install gh`
+Install: `brew install gh` (macOS), or see https://cli.github.com/ for other platforms
 Authenticate: `gh auth login`
 
 ### "Command claude not found"

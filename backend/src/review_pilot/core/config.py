@@ -1,6 +1,25 @@
+import logging
+from pathlib import Path
 from typing import Any
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
+
+logger = logging.getLogger(__name__)
+
+# This file is backend/src/review_pilot/core/config.py.
+BACKEND_DIR = Path(__file__).resolve().parents[3]
+
+PSYCOPG_SCHEME = "postgresql+psycopg://"
+
+
+def env_files(backend_dir: Path = BACKEND_DIR) -> tuple[Path, ...]:
+    """Candidate `.env.local` files, lowest priority first. Missing ones are skipped.
+
+    The repo root and `backend/` are absolute paths, so the API, the worker and Alembic read the
+    same file from any working directory. The working-directory-relative one is a fallback.
+    """
+    return (Path(".env.local"), backend_dir.parent / ".env.local", backend_dir / ".env.local")
 
 
 class Settings(BaseSettings):
@@ -28,8 +47,29 @@ class Settings(BaseSettings):
     worktree_root: str = "~/.review-pilot/worktrees"
 
     class Config:
-        env_file = ".env.local"
+        env_file = env_files()
         case_sensitive = False
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_psycopg(cls, url: str) -> str:
+        """Point PostgreSQL URLs at psycopg 3, the only PostgreSQL driver installed.
+
+        This is the one place the URL is converted: the API, the worker and Alembic all read the
+        result. Only the scheme changes; the rest of the URL is kept as given.
+        """
+        # A bare `postgresql://` would otherwise select psycopg2.
+        for scheme in ("postgresql+asyncpg://", "postgresql://"):
+            if url.startswith(scheme):
+                logger.warning(
+                    "DATABASE_URL uses %s, but psycopg 3 is the only PostgreSQL driver installed: "
+                    "using %s instead. Driver-specific query options (e.g. asyncpg's ssl=) are "
+                    "not translated.",
+                    scheme,
+                    PSYCOPG_SCHEME,
+                )
+                return PSYCOPG_SCHEME + url[len(scheme):]
+        return url
 
     def __init__(self, **data: Any) -> None:
         super().__init__(**data)

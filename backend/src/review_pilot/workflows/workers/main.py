@@ -4,6 +4,7 @@ import logging
 from temporalio.client import Client
 from temporalio.worker import Worker
 
+from review_pilot.core import event_loop
 from review_pilot.core.config import TASK_QUEUE, settings
 from review_pilot.core.logging import setup_logging
 from review_pilot.workflows.definitions import (
@@ -135,4 +136,4 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    event_loop.run(main())

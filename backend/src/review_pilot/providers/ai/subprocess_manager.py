@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import subprocess
 from typing import Optional
 from dataclasses import dataclass
 
@@ -25,6 +26,33 @@ class ProcessResult:
     exit_code: int
 
 
+def _run_in_thread(
+    cmd: list[str],
+    timeout: int,
+    cwd: Optional[str],
+    env: dict[str, str],
+    stdin: Optional[bytes],
+) -> tuple[bytes, bytes, int]:
+    """Blocking twin of the asyncio subprocess calls in `run_command`, for a worker thread."""
+    process = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE if stdin is not None else None,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        cwd=cwd,
+        env=env,
+    )
+    try:
+        stdout, stderr = process.communicate(stdin, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        # Not `subprocess.run`: on Windows it then waits for the pipes to close, which a
+        # grandchild can delay far past the timeout (Git for Windows' git.exe is a wrapper).
+        process.kill()
+        process.wait(timeout=5)
+        raise
+    return stdout, stderr, process.returncode
+
+
 class SubprocessManager:
     async def run_command(
         self,
@@ -41,30 +69,36 @@ class SubprocessManager:
         if not isinstance(cmd, list) or not cmd:
             raise ValueError("Command must be a non-empty list")
 
+        full_env = {**_base_env(), **env} if env else _base_env()
+        stdin = stdin_text.encode("utf-8") if stdin_text is not None else None
+
         process = None
         try:
-            process = await asyncio.create_subprocess_exec(
-                *cmd,
-                stdin=asyncio.subprocess.PIPE if stdin_text is not None else None,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                cwd=cwd,
-                env={**_base_env(), **env} if env else _base_env(),
-            )
-
-            stdout, stderr = await asyncio.wait_for(
-                process.communicate(
-                    stdin_text.encode("utf-8") if stdin_text is not None else None
-                ),
-                timeout=timeout,
-            )
+            try:
+                process = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdin=asyncio.subprocess.PIPE if stdin is not None else None,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                    cwd=cwd,
+                    env=full_env,
+                )
+            except NotImplementedError:
+                # This event loop can't spawn subprocesses: Windows' SelectorEventLoop, which
+                # `uvicorn --reload` picks and psycopg's async mode needs. Use a thread instead.
+                stdout, stderr, exit_code = await asyncio.to_thread(
+                    _run_in_thread, cmd, timeout, cwd, full_env, stdin
+                )
+            else:
+                stdout, stderr = await asyncio.wait_for(process.communicate(stdin), timeout=timeout)
+                exit_code = process.returncode or 0
 
             return ProcessResult(
                 stdout=stdout.decode("utf-8", errors="replace"),
                 stderr=stderr.decode("utf-8", errors="replace"),
-                exit_code=process.returncode or 0,
+                exit_code=exit_code,
             )
-        except asyncio.TimeoutError:
+        except (asyncio.TimeoutError, subprocess.TimeoutExpired):
             if process:
                 process.kill()
                 try:
