@@ -5,6 +5,8 @@ A local-first, AI-assisted GitHub PR review workstation. ReviewPilot provides in
 It's a personal, single-user tool meant to run on your own machine — see [Security / scope](#security--scope) below
 before running it anywhere else.
 
+![AI-reviewed PR diff with inline findings](images/pr-diff-with-ai-review.png)
+
 ## Quick Start
 
 ### Prerequisites
