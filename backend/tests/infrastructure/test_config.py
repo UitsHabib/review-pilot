@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 
 import pytest
@@ -5,6 +6,8 @@ import pytest
 from review_pilot.core.config import Settings, env_files
 
 TEMPORAL = {"temporal_host": "localhost", "temporal_port": 7233, "temporal_namespace": "default"}
+PLAIN = "user:password@localhost:5432/review_pilot"
+ENCODED = "us%40er:p%40ss%2Fw%3Ard@db.example:6543/review_pilot?ssl=require&application_name=a%20b"
 
 
 @pytest.fixture
@@ -64,3 +67,25 @@ def test_env_local_precedence(
 
     monkeypatch.setenv("DATABASE_URL", "sqlite+aiosqlite:///env.db")
     assert database_url() == "sqlite+aiosqlite:///env.db"
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (f"postgresql+asyncpg://{PLAIN}", f"postgresql+psycopg://{PLAIN}"),
+        (f"postgresql://{PLAIN}", f"postgresql+psycopg://{PLAIN}"),
+        (f"postgresql+asyncpg://{ENCODED}", f"postgresql+psycopg://{ENCODED}"),
+        (f"postgresql+psycopg://{ENCODED}", f"postgresql+psycopg://{ENCODED}"),
+        ("sqlite+aiosqlite:///:memory:", "sqlite+aiosqlite:///:memory:"),
+    ],
+)
+def test_database_url_scheme_is_converted_to_psycopg(
+    url: str, expected: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Only the scheme changes: encoded credentials and the query string stay byte-for-byte."""
+    with caplog.at_level(logging.WARNING, logger="review_pilot.core.config"):
+        settings = Settings(database_url=url, **TEMPORAL, _env_file=None)
+
+    assert settings.database_url == expected
+    assert len(caplog.records) == int(url != expected)  # one warning per conversion
+    assert PLAIN not in caplog.text and ENCODED not in caplog.text  # never the credentials

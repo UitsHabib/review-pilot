@@ -51,7 +51,7 @@ result = await subprocess_manager.run_command(
 **Configuration**:
 ```bash
 # .env.local (NEVER commit)
-DATABASE_URL=postgresql://user:password@localhost:5432/review_pilot
+DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/review_pilot
 ```
 
 **Security**:

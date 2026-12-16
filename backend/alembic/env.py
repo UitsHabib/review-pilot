@@ -36,13 +36,8 @@ def run_migrations_offline() -> None:
 
 async def run_migrations_online() -> None:
     """Run migrations in 'online' mode with async support."""
-    # Convert asyncpg URL to psycopg for alembic (synchronous)
-    database_url = settings.database_url
-    if "asyncpg" in database_url:
-        database_url = database_url.replace("postgresql+asyncpg", "postgresql+psycopg")
-
     engine = create_async_engine(
-        database_url,
+        settings.database_url,
         echo=False,
         future=True,
     )
