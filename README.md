@@ -2,6 +2,9 @@
 
 A local-first, AI-assisted GitHub PR review workstation. ReviewPilot provides intelligent code review suggestions powered by Claude and Pydantic AI, with a modern React frontend and Python FastAPI backend.
 
+It's a personal, single-user tool meant to run on your own machine — see [Security / scope](#security--scope) below
+before running it anywhere else.
+
 ## Quick Start
 
 ### Prerequisites
@@ -10,8 +13,12 @@ A local-first, AI-assisted GitHub PR review workstation. ReviewPilot provides in
 - Python 3.11+
 - PostgreSQL 15+
 - Docker and Docker Compose (for Temporal)
-- `gh` CLI (GitHub) and `claude` CLI installed and authenticated
 - `uv` package manager for Python
+- [GitHub CLI](https://cli.github.com/) (`gh`), already authenticated: `gh auth login`
+- [Claude CLI](https://docs.claude.com/en/docs/claude-code) (`claude`), already authenticated: `claude auth login`
+
+  ReviewPilot shells out to both CLIs for their already-authenticated credentials — it never stores a GitHub token or
+  an API key itself (see [docs/security.md](docs/security.md)).
 
 ### Installation
 
@@ -62,6 +69,10 @@ cp .env.example .env.local
    - Frontend: http://localhost:5173
    - Backend health: http://localhost:8000/health
    - Temporal UI: http://localhost:8081
+
+5. **Start your first review**: open http://localhost:5173 and paste a GitHub PR URL
+   (e.g. `https://github.com/owner/repo/pull/123`) into the box at the top — that creates a review ticket and kicks
+   off analysis.
 
 ### Testing
 
@@ -117,6 +128,16 @@ docker compose down -v
 docker compose stop
 ```
 
+## Security / scope
+
+ReviewPilot has **no authentication** and is built to run on `localhost` for one person (see
+[docs/security.md](docs/security.md) for the full rundown). Don't expose the backend (`:8000`), frontend (`:5173`),
+or Temporal UI (`:8081`) to an untrusted network or the internet:
+
+- It acts on GitHub **as you** — it posts review comments and submits Approve/Request-Changes/Comment reviews using
+  your own `gh` CLI session. Anyone who can reach the API can trigger those actions under your GitHub identity.
+- It runs the `claude` CLI against the code you point it at, using your authenticated Claude session.
+
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).
