@@ -1,6 +1,6 @@
 # ReviewPilot
 
-A local-first, AI-assisted GitHub PR review workstation. ReviewPilot provides intelligent code review suggestions powered by Claude and Pydantic AI, with a modern React frontend and Python FastAPI backend.
+A local-first, AI-assisted GitHub PR review workstation. ReviewPilot provides intelligent code review suggestions powered by Claude and Pydantic AI, with a modern React frontend, a Python FastAPI backend, and Temporal orchestrating the analysis workflows.
 
 It's a personal, single-user tool meant to run on your own machine — see [Security / scope](#security--scope) below
 before running it anywhere else.
