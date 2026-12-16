@@ -27,6 +27,9 @@
    # Edit .env.local with local PostgreSQL credentials if needed
    ```
 
+   `.env.local` is read from the repo root or from `backend/` (which wins if both exist), whatever
+   directory a command runs from. Environment variables override both.
+
 3. **Start infrastructure**:
    ```bash
    docker compose up -d

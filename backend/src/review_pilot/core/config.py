@@ -1,6 +1,19 @@
+from pathlib import Path
 from typing import Any
 
 from pydantic_settings import BaseSettings
+
+# This file is backend/src/review_pilot/core/config.py.
+BACKEND_DIR = Path(__file__).resolve().parents[3]
+
+
+def env_files(backend_dir: Path = BACKEND_DIR) -> tuple[Path, ...]:
+    """Candidate `.env.local` files, lowest priority first. Missing ones are skipped.
+
+    The repo root and `backend/` are absolute paths, so the API, the worker and Alembic read the
+    same file from any working directory. The working-directory-relative one is a fallback.
+    """
+    return (Path(".env.local"), backend_dir.parent / ".env.local", backend_dir / ".env.local")
 
 
 class Settings(BaseSettings):
@@ -28,7 +41,7 @@ class Settings(BaseSettings):
     worktree_root: str = "~/.review-pilot/worktrees"
 
     class Config:
-        env_file = ".env.local"
+        env_file = env_files()
         case_sensitive = False
 
     def __init__(self, **data: Any) -> None:
