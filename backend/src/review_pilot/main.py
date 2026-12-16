@@ -61,14 +61,13 @@ def create_app() -> FastAPI:
                 timeout=10,
             )
             if result.exit_code != 0:
-                raise Exception(
-                    "GitHub CLI not available. Install via 'brew install gh' "
-                    "and authenticate with 'gh auth login'"
+                raise RuntimeError(
+                    f"'--version' exited with code {result.exit_code}: {result.stderr.strip()}"
                 )
         except Exception as e:
             raise Exception(
-                f"GitHub CLI not available. Install via 'brew install gh' "
-                f"and authenticate with 'gh auth login'. Error: {str(e)}"
+                "GitHub CLI not available. Install it from https://cli.github.com/ "
+                f"and authenticate with 'gh auth login'. Error: {type(e).__name__}: {e}"
             )
 
         # AI CLIs are optional individually: users enable the ones they have in the app.

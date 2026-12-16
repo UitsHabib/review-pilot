@@ -198,7 +198,7 @@ const { data, error, isLoading, mutate } = useSWR(
 ## Troubleshooting
 
 ### "Command gh not found"
-Install: `brew install gh`
+Install: `brew install gh` (macOS), or see https://cli.github.com/ for other platforms
 Authenticate: `gh auth login`
 
 ### "Command claude not found"
