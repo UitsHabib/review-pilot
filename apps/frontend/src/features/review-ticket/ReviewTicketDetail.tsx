@@ -56,7 +56,7 @@ const TABS: { id: TabId; label: string }[] = [
 
 function Count({ value }: { value: number }) {
   return (
-    <span className="ml-2 px-1.5 py-0.5 rounded-full bg-line text-xs text-body">
+    <span className="ml-2 rounded-full border border-white/5 bg-page/60 px-2 py-0.5 text-xs tabular-nums text-body">
       {value}
     </span>
   );
@@ -189,13 +189,13 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
 
   if (isLoading && !ticket) {
     return (
-      <div className="text-center py-8 text-muted">Loading ticket...</div>
+      <div className="glass-panel px-4 py-8 text-center text-sm text-muted">Loading ticket...</div>
     );
   }
 
   if (!ticket) {
     return (
-      <div className="bg-st-attention-bg border border-red-400/30 rounded-lg p-4 text-st-attention-fg">
+      <div className="rounded-panel border border-red-400/30 bg-st-attention-bg/80 px-4 py-4 text-sm text-st-attention-fg backdrop-blur-md">
         {error instanceof Error ? error.message : 'Ticket not found'}
       </div>
     );
@@ -218,73 +218,79 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
       ticket.analysis_status === 'partial');
 
   return (
-    <div className="rounded-card border border-line bg-surface/75 p-5 sm:p-6 space-y-6 shadow-[0_1px_2px_rgba(0,0,0,0.3)] backdrop-blur-md">
-      <div>
-        <h2 className="text-2xl font-bold text-ink mb-2">
-          {ticket.title || (ingesting ? 'Fetching PR…' : 'Untitled')}
-        </h2>
-        <a
-          href={ticket.pr_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-link hover:text-link underline text-sm"
-        >
-          {ticket.pr_url}
-        </a>
-      </div>
-
-      {ticket.ingestion_status === 'failed' && (
-        <div
-          role="alert"
-          className="bg-st-attention-bg border border-red-400/30 rounded-lg p-4 text-st-attention-fg flex items-center justify-between gap-4"
-        >
-          <span>{ingestionErrorMessage(ticket.ingestion_error)}</span>
-          <button
-            type="button"
-            onClick={handleRetry}
-            className="px-4 py-1 bg-red-700 text-white rounded hover:bg-red-800"
+    <div className="flex flex-col gap-6">
+      <header className="glass-surface flex flex-col gap-4 p-4 sm:p-6">
+        <div className="flex flex-col gap-2">
+          <h2 className="m-0 text-2xl font-bold leading-tight tracking-[-0.03em] text-ink sm:text-3xl">
+            {ticket.title || (ingesting ? 'Fetching PR…' : 'Untitled')}
+          </h2>
+          <a
+            href={ticket.pr_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex w-fit max-w-full items-center gap-2 break-all text-sm text-link transition hover:text-link-hover"
           >
-            Retry
-          </button>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+            {ticket.pr_url}
+          </a>
         </div>
-      )}
-      {analysisProblem && (
-        <div
-          role="alert"
-          className="bg-st-attention-bg border border-red-400/30 rounded-lg p-4 text-st-attention-fg flex items-center justify-between gap-4"
-        >
-          <span>
-            {ticket.analysis_status === 'partial'
-              ? `Analysis finished with problems. ${analysisErrorMessage(ticket.analysis_error)}`
-              : analysisErrorMessage(ticket.analysis_error)}
-          </span>
-          <button
-            type="button"
-            onClick={() => handleAnalyze(ticket.analysis_status === 'partial')}
-            className="px-4 py-1 bg-red-700 text-white rounded hover:bg-red-800 shrink-0"
-          >
-            {ticket.analysis_status === 'partial'
-              ? 'Retry failed files'
-              : 'Retry analysis'}
-          </button>
-        </div>
-      )}
-      {analyzing && (
-        <p role="status" className="text-sm text-muted">
-          {analysisProgressLabel(ticket.analysis_done, ticket.analysis_total)}…
-        </p>
-      )}
-      {retryError && <p className="text-sm text-st-attention-fg">{retryError}</p>}
-      {ingesting && (
-        <p className="text-sm text-muted">{ingestionLabel(ticket)}…</p>
-      )}
 
-      <UsagePanel usage={usage} />
+        {ticket.ingestion_status === 'failed' && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-4 rounded-card border border-red-400/30 bg-st-attention-bg/80 px-4 py-4 text-sm text-st-attention-fg"
+          >
+            <span>{ingestionErrorMessage(ticket.ingestion_error)}</span>
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="inline-flex min-h-8 shrink-0 items-center justify-center rounded-control border border-red-400/40 bg-red-600/80 px-4 text-xs font-semibold text-white transition hover:bg-red-500"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+        {analysisProblem && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-4 rounded-card border border-red-400/30 bg-st-attention-bg/80 px-4 py-4 text-sm text-st-attention-fg"
+          >
+            <span>
+              {ticket.analysis_status === 'partial'
+                ? `Analysis finished with problems. ${analysisErrorMessage(ticket.analysis_error)}`
+                : analysisErrorMessage(ticket.analysis_error)}
+            </span>
+            <button
+              type="button"
+              onClick={() => handleAnalyze(ticket.analysis_status === 'partial')}
+              className="inline-flex min-h-8 shrink-0 items-center justify-center rounded-control border border-red-400/40 bg-red-600/80 px-4 text-xs font-semibold text-white transition hover:bg-red-500"
+            >
+              {ticket.analysis_status === 'partial'
+                ? 'Retry failed files'
+                : 'Retry analysis'}
+            </button>
+          </div>
+        )}
+        {analyzing && (
+          <p role="status" className="m-0 text-sm text-muted">
+            {analysisProgressLabel(ticket.analysis_done, ticket.analysis_total)}…
+          </p>
+        )}
+        {retryError && <p className="m-0 text-sm text-st-attention-fg">{retryError}</p>}
+        {ingesting && (
+          <p className="m-0 text-sm text-muted">{ingestionLabel(ticket)}…</p>
+        )}
+
+        <UsagePanel usage={usage} />
+      </header>
 
       <div
         role="tablist"
         aria-label="Ticket sections"
-        className="flex gap-1 border-b border-line-strong"
+        className="glass-panel flex gap-2 overflow-x-auto p-2"
       >
         {TABS.map(({ id, label }) => (
           <button
@@ -294,10 +300,10 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
             id={`tab-${id}`}
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`px-4 py-2 text-sm -mb-px border-b-2 ${
+            className={`inline-flex min-h-10 shrink-0 items-center rounded-control px-4 text-sm transition ${
               tab === id
-                ? 'border-brand font-semibold text-ink'
-                : 'border-transparent text-muted hover:text-ink hover:border-line-strong'
+                ? 'bg-brand font-semibold text-brand-ink shadow-[0_8px_24px_-12px_rgba(227,176,75,0.5)]'
+                : 'text-muted hover:bg-white/5 hover:text-ink'
             }`}
           >
             {label}
@@ -310,35 +316,28 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
         ))}
       </div>
 
+      <div className="glass-surface p-4 sm:p-6">
       {tab === 'description' && (
         <div
           role="tabpanel"
           aria-labelledby="tab-description"
-          className="space-y-6"
+          className="flex flex-col gap-6"
         >
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-4 rounded-card border border-line bg-surface p-4 shadow-sm">
-            <div>
-              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle mb-1">
-                Author
-              </h3>
-              <p className="text-sm font-medium text-ink">{ticket.author || '—'}</p>
+          <div className="glass-panel grid grid-cols-2 gap-4 p-4 sm:grid-cols-3">
+            <div className="flex flex-col gap-2">
+              <h3 className="eyebrow m-0">Author</h3>
+              <p className="m-0 text-sm font-medium text-ink">{ticket.author || '—'}</p>
             </div>
-            <div>
-              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle mb-1">
-                Repository
-              </h3>
-              <p className="text-sm font-medium text-ink">{ticket.repository}</p>
+            <div className="flex flex-col gap-2">
+              <h3 className="eyebrow m-0">Repository</h3>
+              <p className="m-0 break-all text-sm font-medium text-ink">{ticket.repository}</p>
             </div>
-            <div>
-              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle mb-1">
-                Status
-              </h3>
-              <p className="text-sm font-medium text-ink capitalize">{ticket.status}</p>
+            <div className="flex flex-col gap-2">
+              <h3 className="eyebrow m-0">Status</h3>
+              <p className="m-0 text-sm font-medium capitalize text-ink">{ticket.status}</p>
             </div>
-            <div>
-              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle mb-1">
-                Priority
-              </h3>
+            <div className="flex flex-col gap-2">
+              <h3 className="eyebrow m-0">Priority</h3>
               <PrioritySelect
                 value={ticket.priority}
                 onChange={async (priority) => {
@@ -347,45 +346,39 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
                 }}
               />
             </div>
-            <div>
-              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle mb-1">
-                Created
-              </h3>
-              <p className="text-sm font-medium text-ink">
+            <div className="flex flex-col gap-2">
+              <h3 className="eyebrow m-0">Created</h3>
+              <p className="m-0 text-sm font-medium text-ink">
                 {new Date(ticket.created_at).toLocaleString()}
               </p>
             </div>
             {ticket.additions !== null && ticket.deletions !== null && (
-              <div>
-                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle mb-1">
-                  Changes
-                </h3>
-                <p className="text-sm font-semibold tabular-nums">
+              <div className="flex flex-col gap-2">
+                <h3 className="eyebrow m-0">Changes</h3>
+                <p className="m-0 text-sm font-semibold tabular-nums">
                   <span className="text-st-done-fg">+{ticket.additions}</span>{' '}
                   <span className="text-st-attention-fg">-{ticket.deletions}</span>
                 </p>
               </div>
             )}
             {ticket.completed_at && (
-              <div>
-                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle mb-1">
-                  Completed
-                </h3>
-                <p className="text-sm font-medium text-ink">
+              <div className="flex flex-col gap-2">
+                <h3 className="eyebrow m-0">Completed</h3>
+                <p className="m-0 text-sm font-medium text-ink">
                   {new Date(ticket.completed_at).toLocaleString()}
                 </p>
               </div>
             )}
           </div>
 
-          <div className="border-t pt-4">
-            <h3 className="text-lg font-semibold text-ink mb-2">
+          <div className="border-t border-line pt-6">
+            <h3 className="section-title m-0 mb-4">
               Description
             </h3>
             {description ? (
               <Markdown html>{description}</Markdown>
             ) : (
-              <p className="text-sm text-muted">No description provided.</p>
+              <p className="m-0 text-sm text-muted">No description provided.</p>
             )}
           </div>
         </div>
@@ -411,23 +404,23 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
       {tab === 'analysis' && (
         <div role="tabpanel" aria-labelledby="tab-analysis">
           {ticket.ingestion_status === 'completed' && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-4">
-                <h3 className="text-lg font-semibold text-ink">
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <h3 className="section-title m-0">
                   Risk &amp; importance analysis
                 </h3>
                 {canAnalyze && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <ProviderSelect
                       label="AI provider"
                       value={provider}
                       onChange={setProvider}
-                      className="text-sm border border-line-strong rounded px-2 py-1"
+                      className="min-h-10 rounded-control border border-line-strong bg-page/60 px-4 text-sm text-ink"
                     />
                     <button
                       type="button"
                       onClick={() => handleAnalyze(false)}
-                      className="px-3 py-1 text-sm bg-brand text-brand-ink rounded hover:bg-brand-hover"
+                      className="btn-primary"
                     >
                       {ticket.analysis_status === 'not_started'
                         ? 'Run AI analysis'
@@ -437,7 +430,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
                 )}
               </div>
               {ticket.analysis_status === 'not_started' && (
-                <p className="text-sm text-muted">
+                <p className="m-0 text-sm leading-6 text-muted">
                   Optional. Claude or Copilot summarises the change and rates each
                   file&apos;s risk and importance so you know where to look
                   first.
@@ -453,18 +446,18 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
                 />
               )}
               {analyzing && !ticket.analysis_summary && (
-                <p className="text-sm text-muted">
+                <p className="m-0 text-sm text-muted">
                   Summarising the change…
                 </p>
               )}
               {(analyzing || (hasRun && !hasUnderstandingRun && logLines.length > 0)) && (
-                <div className="space-y-2">
+                <div className="flex flex-col gap-2">
                   {!analyzing && (
                     <button
                       type="button"
                       aria-expanded={showOutput}
                       onClick={() => setShowOutput((v) => !v)}
-                      className="text-sm underline text-link"
+                      className="w-fit text-sm font-medium text-link underline-offset-4 hover:underline"
                     >
                       {showOutput ? 'Hide output' : 'Show output'}
                     </button>
@@ -477,7 +470,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
             </div>
           )}
           {ticket.ingestion_status !== 'completed' && (
-            <p className="text-sm text-muted">Available once the PR has been imported.</p>
+            <p className="m-0 text-sm text-muted">Available once the PR has been imported.</p>
           )}
         </div>
       )}
@@ -495,7 +488,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
               onOpenFinding={handleOpenFinding}
             />
           ) : (
-            <p className="text-sm text-muted">Available once the PR has been imported.</p>
+            <p className="m-0 text-sm text-muted">Available once the PR has been imported.</p>
           )}
         </div>
       )}
@@ -508,7 +501,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
 
       {tab === 'files' && (
         <ReviewCommentsContext.Provider value={commentsApi}>
-        <div role="tabpanel" aria-labelledby="tab-files" className="space-y-3">
+        <div role="tabpanel" aria-labelledby="tab-files" className="flex flex-col gap-4">
           <SubmitReviewBar
             ticketId={ticket.id}
             prNumber={ticket.github_pr_id}
@@ -521,7 +514,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
               <select
                 value={sort}
                 onChange={(e) => setSort(e.target.value as FileSort)}
-                className="border border-line-strong rounded px-2 py-1 text-sm"
+                className="field min-h-10 px-4"
               >
                 {SORT_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -533,20 +526,20 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
           ) : (
             canAnalyze &&
             ticket.analysis_status === 'not_started' && (
-              <p className="text-sm text-muted">
+              <p className="m-0 text-sm text-muted">
                 Want files ranked by risk and importance?{' '}
                 <button
                   type="button"
                   onClick={() => handleAnalyze(false)}
-                  className="underline text-link"
+                  className="font-medium text-link underline-offset-4 hover:underline"
                 >
                   Run AI analysis
                 </button>
               </p>
             )
           )}
-          <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] items-start">
-            <aside className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] overflow-y-auto space-y-3">
+          <div className="grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+            <aside className="flex flex-col gap-4 lg:sticky lg:top-24 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto">
               {sidebar === 'review' ? (
                 <FindingsPanel
                   ticketId={ticket.id}
@@ -570,7 +563,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
                 sort={effectiveSort}
               />
             </aside>
-            <div className="space-y-4 min-w-0">
+            <div className="flex min-w-0 flex-col gap-4">
               {files.map((file) => (
                 <LazyDiff
                   key={file.id}
@@ -586,6 +579,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
         </div>
         </ReviewCommentsContext.Provider>
       )}
+      </div>
     </div>
   );
 }

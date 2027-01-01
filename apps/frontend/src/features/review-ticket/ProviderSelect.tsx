@@ -16,7 +16,7 @@ export function ProviderSelect({ label, value, onChange, className }: Props) {
       onChange={(e) => onChange(e.target.value)}
       className={
         className ??
-        'min-h-9 rounded-control border border-line-strong bg-page/70 px-2 text-sm text-ink'
+        'min-h-10 rounded-control border border-line-strong bg-page/60 px-4 text-sm text-ink'
       }
     >
       {providers.map((p) => (

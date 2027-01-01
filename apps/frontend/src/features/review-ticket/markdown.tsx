@@ -30,9 +30,9 @@ const COMPONENTS: Components = {
   th: ({ children }) => <th className="border border-line-strong bg-page/50 px-2 py-1 text-left font-semibold">{children}</th>,
   td: ({ children }) => <td className="border border-line-strong px-2 py-1">{children}</td>,
   input: ({ type, checked }) => <input type={type} checked={checked} disabled readOnly className="mr-1.5 align-middle" />,
-  h1: ({ children }) => <h3 className="mt-2 text-base font-bold">{children}</h3>,
-  h2: ({ children }) => <h3 className="mt-2 text-base font-bold">{children}</h3>,
-  h3: ({ children }) => <h3 className="mt-2 text-sm font-bold">{children}</h3>,
+  h1: ({ children }) => <h3 className="mt-4 text-lg font-semibold">{children}</h3>,
+  h2: ({ children }) => <h3 className="mt-4 text-lg font-semibold">{children}</h3>,
+  h3: ({ children }) => <h3 className="mt-4 text-sm font-semibold">{children}</h3>,
 };
 
 // Raw HTML is ignored by default (comments); `html` opts in to sanitised HTML for PR descriptions (<sub>, <details>).

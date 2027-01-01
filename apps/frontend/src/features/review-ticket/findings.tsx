@@ -120,7 +120,7 @@ export function FindingCallout({
           </button>
         )}
       </div>
-      <div className="space-y-2 px-3 py-2">
+      <div className="space-y-4 px-3 py-2">
         <p className="font-semibold text-ink">{f.title}</p>
         <Markdown>{f.description}</Markdown>
         {f.suggestion && (
@@ -351,7 +351,7 @@ export function FindingsSection({
       </div>
 
       {status === 'not_started' && !formOpen && !overLimit && (
-        <div className="space-y-2">
+        <div className="space-y-4">
           <p className="text-sm text-muted">
             Optional. The AI reads the changed code and flags bugs, gaps and edge cases. Click a finding to
             jump to the exact lines in the diff.
@@ -363,7 +363,7 @@ export function FindingsSection({
       )}
 
       {failed && (
-        <div role="alert" className="bg-st-attention-bg border border-red-400/30 rounded-lg p-3 text-sm text-st-attention-fg">
+        <div role="alert" className="bg-st-attention-bg border border-red-400/30 rounded-lg p-4 text-sm text-st-attention-fg">
           {findingsErrorMessage(ticket.findings_error)}
         </div>
       )}
@@ -381,7 +381,7 @@ export function FindingsSection({
       {confirmation}
 
       {active && (
-        <div className="space-y-2">
+        <div className="space-y-4">
           <p role="status" className="text-sm text-muted">
             Reviewing the PR… {findings.length} finding(s) so far
           </p>
@@ -394,16 +394,16 @@ export function FindingsSection({
       )}
 
       {open.length > 0 && (
-        <section aria-label="Findings" className="space-y-2">
+        <section aria-label="Findings" className="space-y-4">
           <p className="text-xs font-bold text-body">
             {checked} of {open.length} checked
           </p>
-          <ul className="space-y-2">{open.map(renderItem)}</ul>
+          <ul className="space-y-4">{open.map(renderItem)}</ul>
         </section>
       )}
 
       {dismissed.length > 0 && (
-        <div className="space-y-2">
+        <div className="space-y-4">
           <button
             type="button"
             aria-expanded={showDismissed}
@@ -412,12 +412,12 @@ export function FindingsSection({
           >
             {showDismissed ? 'Hide' : 'Show'} {dismissed.length} dismissed
           </button>
-          {showDismissed && <ul className="space-y-2 opacity-70">{dismissed.map(renderItem)}</ul>}
+          {showDismissed && <ul className="space-y-4 opacity-70">{dismissed.map(renderItem)}</ul>}
         </div>
       )}
 
       {!active && lines.length > 0 && status !== 'not_started' && (
-        <div className="space-y-2">
+        <div className="space-y-4">
           <button
             type="button"
             aria-expanded={showOutput}
@@ -453,14 +453,14 @@ export function FindingsPanel({ ticketId, files, findings, onChanged, onSelectFi
   };
 
   return (
-    <section aria-label="Review findings" className="rounded-md border border-line bg-surface p-3 space-y-2">
+    <section aria-label="Review findings" className="rounded-md border border-line bg-surface p-4 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <h4 className="text-xs font-bold uppercase tracking-wider text-ink">Review findings</h4>
         <span className="text-xs font-bold text-body">
           {done} of {open.length} done
         </span>
       </div>
-      <ol className="space-y-2">
+      <ol className="space-y-4">
         {open.map((finding) => {
           const file = files.find((f) => f.id === finding.file_id || f.file_path === finding.file_path);
           return (

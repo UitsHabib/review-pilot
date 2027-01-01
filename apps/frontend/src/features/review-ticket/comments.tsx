@@ -22,9 +22,8 @@ function errorText(err: unknown): string {
 }
 
 const BOX = 'sticky left-0 max-w-3xl my-1 mx-2 rounded-md border border-line-strong bg-surface font-sans whitespace-normal';
-const BUTTON = 'px-3 py-1 text-sm rounded border border-line-strong bg-page/60 hover:bg-white/5';
-const PRIMARY =
-  'min-h-9 rounded-control border border-brand-ring bg-brand px-3 py-1 text-sm font-semibold text-brand-ink hover:bg-brand-hover disabled:opacity-45';
+const BUTTON = 'btn-secondary min-h-8 px-4 text-xs';
+const PRIMARY = 'btn-primary min-h-8 px-4 text-xs';
 
 export function CommentComposer({
   label,
@@ -55,11 +54,11 @@ export function CommentComposer({
   };
 
   return (
-    <div className={`${BOX} p-3 space-y-2`} data-testid="comment-composer">
+    <div className={`${BOX} flex flex-col gap-2 p-4`} data-testid="comment-composer">
       <p className="text-xs text-muted">Commenting on {label}</p>
       <MarkdownEditor value={body} onChange={setBody} />
       {error && <p className="text-xs text-st-attention-fg">{error}</p>}
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-4">
         <button type="button" onClick={onCancel} className={BUTTON}>
           Cancel
         </button>
@@ -99,7 +98,7 @@ export function CommentThread({
             onCancel={() => setEditing(null)}
           />
         ) : (
-          <div key={c.id} data-testid={`comment-${c.id}`} className={`${BOX} p-3 space-y-1`}>
+          <div key={c.id} data-testid={`comment-${c.id}`} className={`${BOX} flex flex-col gap-2 p-4`}>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {c.posted_at ? (
                 <span className="px-1.5 py-0.5 border rounded font-semibold bg-st-done-bg text-st-done-fg border-st-done-dot/50">
@@ -117,7 +116,7 @@ export function CommentThread({
                 </a>
               )}
               {!c.posted_at && (
-                <span className="ml-auto flex gap-3">
+                <span className="ml-auto flex gap-4">
                   <button type="button" onClick={() => setEditing(c.id)} className="underline text-link">
                     Edit
                   </button>
@@ -188,7 +187,7 @@ export function SubmitReviewBar({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface px-3 py-2">
+    <div className="flex flex-wrap items-center gap-4 rounded-card border border-line bg-surface/60 px-4 py-4 backdrop-blur-lg">
       <span className="text-sm text-ink">
         {pending} pending comment{pending === 1 ? '' : 's'}
       </span>
@@ -219,7 +218,7 @@ export function SubmitReviewBar({
             role="dialog"
             aria-modal="true"
             aria-label="Submit review"
-            className="w-full max-w-lg rounded-lg bg-surface p-5 space-y-4 shadow-xl"
+            className="glass-surface flex w-full max-w-lg flex-col gap-4 p-6"
           >
             <h3 className="text-lg font-semibold text-ink">Submit your review</h3>
             <MarkdownEditor
@@ -255,7 +254,7 @@ export function SubmitReviewBar({
                 {error}
               </p>
             )}
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-4">
               <button type="button" onClick={close} className={BUTTON}>
                 Cancel
               </button>

@@ -37,7 +37,7 @@ const RISK_STYLE: Record<RiskLevel, string> = {
   low: 'bg-st-done-bg text-st-done-fg border-st-done-dot/50',
 };
 
-const PILL = 'px-1.5 py-0.5 rounded-full border text-[11px] leading-none whitespace-nowrap';
+const PILL = 'px-1.5 py-0.5 rounded-full border text-xs leading-none whitespace-nowrap';
 
 const STATUS_PILL: Partial<Record<FileAnalysisStatus, { label: string; style: string }>> = {
   skipped: { label: 'Skipped', style: 'bg-white/5 text-muted border-line-strong' },
@@ -92,7 +92,7 @@ export function AnalysisTerminal({ lines, running }: { lines: AnalysisLogLine[];
     <div
       role="log"
       aria-label="AI analysis output"
-      className="bg-[#0a0f0c] text-body font-mono text-xs rounded-md border border-line p-3 max-h-72 overflow-y-auto"
+      className="bg-[#0a0f0c] text-body font-mono text-xs rounded-md border border-line p-4 max-h-72 overflow-y-auto"
     >
       {lines.length === 0 && (
         <p className="text-subtle">{running ? 'Waiting for output…' : 'No output.'}</p>
