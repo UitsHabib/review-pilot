@@ -1,4 +1,5 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAIProviders } from '../../hooks/useAIProviders';
 import { ApiError, apiClient } from '../../services/api';
 import { AIProviderConfig, AIProviderInput, AIProviderKind, AIProviderTestResult } from '../../types/api';
@@ -122,6 +123,14 @@ export function AIProvidersDialog({ onClose }: { onClose: () => void }) {
   const [results, setResults] = useState<Record<string, AIProviderTestResult | 'running'>>({});
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   const test = async (key: string) => {
     setResults((r) => ({ ...r, [key]: 'running' }));
     try {
@@ -147,9 +156,19 @@ export function AIProvidersDialog({ onClose }: { onClose: () => void }) {
     await refresh();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div role="dialog" aria-label="AI providers" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-panel bg-surface p-6 shadow-xl">
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="AI providers"
+        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-panel border border-line bg-surface p-6 shadow-2xl"
+      >
         <div className="mb-4 flex items-start justify-between">
           <div>
             <h2 className="text-lg font-semibold text-ink">AI providers</h2>
@@ -208,6 +227,7 @@ export function AIProvidersDialog({ onClose }: { onClose: () => void }) {
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
