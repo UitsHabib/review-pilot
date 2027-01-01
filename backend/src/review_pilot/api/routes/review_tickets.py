@@ -1,7 +1,7 @@
 from typing import Any, Literal
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import case, delete, func, select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import String, case, cast, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from review_pilot.core.exceptions import IngestionErrorCode
@@ -612,11 +612,32 @@ async def get_file_diff(
 
 @router.get("", response_model=list[ReviewTicketListItem])
 async def list_review_tickets(
+    q: str = "",
+    priority: Literal["P0", "P1", "P2", "P3", "P4"] | None = None,
+    limit: int = Query(1000, ge=1, le=5000),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
 ) -> list[ReviewTicketListItem]:
-    """List all review tickets with their total AI usage (Claude USD, Copilot AIC)."""
-    repo = ReviewTicketRepository(db)
-    tickets = await repo.list_all()
+    """List review tickets with search, priority filter, pagination and total AI usage."""
+    stmt = select(ReviewTicket).order_by(ReviewTicket.created_at.desc(), ReviewTicket.id)
+    needle = q.strip()
+    if needle:
+        like = f"%{needle.lower()}%"
+        stmt = stmt.where(
+            or_(
+                func.lower(ReviewTicket.title).like(like),
+                func.lower(ReviewTicket.repository).like(like),
+                func.lower(ReviewTicket.author).like(like),
+                func.lower(ReviewTicket.pr_url).like(like),
+                cast(ReviewTicket.github_pr_id, String).like(f"%{needle}%"),
+            )
+        )
+    if priority:
+        stmt = stmt.where(ReviewTicket.priority == ReviewTicketPriority(priority))
+    tickets = (await db.execute(stmt.limit(limit).offset(offset))).scalars().all()
+    if not tickets:
+        return []
+    ticket_ids = [t.id for t in tickets]
     grouped = await db.execute(
         select(
             AIUsage.ticket_id,
@@ -628,7 +649,9 @@ async def list_review_tickets(
             func.sum(AIUsage.input_tokens),
             func.sum(AIUsage.output_tokens),
             func.sum(case((AIUsage.source != "native", 1), else_=0)),
-        ).group_by(AIUsage.ticket_id, AIUsage.provider)
+        )
+        .where(AIUsage.ticket_id.in_(ticket_ids))
+        .group_by(AIUsage.ticket_id, AIUsage.provider)
     )
     empty = AIUsageTotals(
         calls=0, cost_usd=None, aic=None, premium_requests=None, input_tokens=None, output_tokens=None
