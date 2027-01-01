@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import delete, select
-from temporalio import activity
 
 from review_pilot.analysis.parsing import (
     FileAnalysis,
@@ -115,7 +114,6 @@ def _chunk(ids: list[str], size: int) -> list[list[str]]:
     return [ids[i : i + size] for i in range(0, len(ids), size)]
 
 
-@activity.defn
 async def prepare_analysis(ticket_id: str, workflow_id: str, failed_only: bool) -> AnalysisPlan:
     """Mark analysis running, apply skip rules and plan the batches of files to analyse.
 
@@ -169,7 +167,6 @@ async def prepare_analysis(ticket_id: str, workflow_id: str, failed_only: bool) 
         return plan
 
 
-@activity.defn
 async def analyze_pr_summary(ticket_id: str, provider: str = "claude") -> bool:
     """Generate and store the business summary. Returns False if it could not be produced."""
     ticket_uuid = UUID(ticket_id)
@@ -254,7 +251,6 @@ async def _analyze_one(
     return None, AnalysisErrorCode.MALFORMED_OUTPUT.value
 
 
-@activity.defn
 async def analyze_file_batch(
     ticket_id: str, file_ids: list[str], provider: str = "claude"
 ) -> BatchResult:
@@ -333,7 +329,6 @@ async def analyze_file_batch(
     return BatchResult(completed=completed, failed=failed)
 
 
-@activity.defn
 async def finalize_analysis(ticket_id: str, summary_ok: bool) -> str:
     """Compute the final analysis status and move the ticket to `reviewing`."""
     ticket_uuid = UUID(ticket_id)
@@ -374,7 +369,6 @@ async def finalize_analysis(ticket_id: str, summary_ok: bool) -> str:
         return status.value
 
 
-@activity.defn
 async def mark_analysis_failed(ticket_id: str, error: str) -> None:
     async with AsyncSessionLocal() as session:
         ticket = await ReviewTicketRepository(session).get_by_id(UUID(ticket_id))

@@ -31,7 +31,7 @@ export function usageSummary(usage: Pick<AIUsage, 'claude' | 'copilot'>): string
 
 function Totals({ name, totals, unit }: { name: string; totals: AIUsageTotals; unit: 'usd' | 'aic' }) {
   return (
-    <p className="text-sm text-slate-800">
+    <p className="text-sm text-body">
       <span className="font-medium">{name}:</span>{' '}
       {unit === 'usd' ? formatUsd(totals.cost_usd) : formatAic(totals.aic)}
       {unit === 'aic' && totals.premium_requests !== null && ` · ${totals.premium_requests} premium requests`}
@@ -46,12 +46,12 @@ function Totals({ name, totals, unit }: { name: string; totals: AIUsageTotals; u
 function CallRow({ call }: { call: AIUsageCall }) {
   const cost = call.provider === 'claude' ? formatUsd(call.cost_usd) : formatAic(call.aic);
   return (
-    <tr className="border-t border-slate-200">
+    <tr className="border-t border-line">
       <td className="py-1 pr-3">
         {STAGE_LABELS[call.stage]}
-        {call.label && <span className="text-slate-600"> · {call.label}</span>}
+        {call.label && <span className="text-muted"> · {call.label}</span>}
         {call.source !== 'native' && (
-          <span className="ml-2 rounded border border-slate-300 px-1 text-xs text-slate-600">
+          <span className="ml-2 rounded border border-line-strong px-1 text-xs text-muted">
             {call.source}
           </span>
         )}
@@ -70,28 +70,28 @@ export function UsagePanel({ usage }: { usage: AIUsage | undefined }) {
   if (!usage || usage.calls.length === 0) return null;
 
   return (
-    <section aria-label="AI usage" className="rounded-lg border border-slate-200">
+    <section aria-label="AI usage" className="rounded-lg border border-line">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center gap-3 px-4 py-2 text-left text-sm"
       >
-        <span className="font-semibold text-slate-900">AI usage</span>
-        <span className="flex-1 truncate text-slate-700">{usageSummary(usage)}</span>
+        <span className="font-semibold text-ink">AI usage</span>
+        <span className="flex-1 truncate text-body">{usageSummary(usage)}</span>
         {usage.incomplete && (
-          <span className="rounded border border-slate-300 px-1 text-xs text-slate-600">incomplete</span>
+          <span className="rounded border border-line-strong px-1 text-xs text-muted">incomplete</span>
         )}
         <span aria-hidden>{open ? '▴' : '▾'}</span>
       </button>
       {open && (
-        <div className="space-y-3 border-t border-slate-200 px-4 py-3">
+        <div className="space-y-3 border-t border-line px-4 py-3">
           {usage.claude.calls > 0 && <Totals name="Claude" totals={usage.claude} unit="usd" />}
           {usage.copilot.calls > 0 && <Totals name="Copilot" totals={usage.copilot} unit="aic" />}
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-800">
+            <table className="w-full text-left text-sm text-body">
               <thead>
-                <tr className="text-xs text-slate-600">
+                <tr className="text-xs text-muted">
                   <th className="pb-1 pr-3 font-medium">Call</th>
                   <th className="pb-1 pr-3 font-medium">Provider</th>
                   <th className="pb-1 pr-3 font-medium">Model</th>
@@ -107,7 +107,7 @@ export function UsagePanel({ usage }: { usage: AIUsage | undefined }) {
               </tbody>
             </table>
           </div>
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-muted">
             Native units only: Claude reports USD, Copilot reports AIC. They are never combined. — means not
             reported.
           </p>

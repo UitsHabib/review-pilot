@@ -18,6 +18,7 @@ class IngestionErrorCode(str, Enum):
     UNKNOWN = "unknown"
     START_FAILED = "start_failed"
     TIMEOUT = "timeout"
+    INTERRUPTED = "interrupted"
     LEGACY = "legacy"
 
 
@@ -28,6 +29,7 @@ class AnalysisErrorCode(str, Enum):
     SUMMARY_FAILED = "summary_failed"
     WORKTREE_FAILED = "worktree_failed"
     START_FAILED = "start_failed"
+    INTERRUPTED = "interrupted"
     UNKNOWN = "unknown"
     LEGACY = "legacy"
 
@@ -38,6 +40,16 @@ NON_RETRYABLE_INGESTION_CODES = [
     IngestionErrorCode.RATE_LIMITED.value,
     IngestionErrorCode.INVALID_URL.value,
 ]
+
+
+class ApplicationError(Exception):
+    """An activity failure with a stable error code and retry hint."""
+
+    def __init__(self, message: str, type: str = "unknown", non_retryable: bool = False):
+        self.message = message
+        self.type = type
+        self.non_retryable = non_retryable
+        super().__init__(message)
 
 
 class ReviewPilotException(Exception):

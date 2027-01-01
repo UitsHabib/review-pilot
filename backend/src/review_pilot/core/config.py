@@ -1,13 +1,30 @@
-from typing import Any
+import sys
+from pathlib import Path
 
-from pydantic_settings import BaseSettings
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def default_database_path() -> Path:
+    """Per-user data directory. The app bundle is read-only (and signed), so the DB lives here."""
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "ReviewPilot" / "reviewpilot.db"
+    return Path.home() / ".local" / "share" / "reviewpilot" / "reviewpilot.db"
+
+
+def default_database_url() -> str:
+    return f"sqlite+aiosqlite:///{default_database_path()}"
 
 
 class Settings(BaseSettings):
-    database_url: str
-    temporal_host: str
-    temporal_port: int
-    temporal_namespace: str
+    model_config = SettingsConfigDict(
+        env_prefix="RP_",
+        env_file=".env.local",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    database_url: str = Field(default_factory=default_database_url)
     api_host: str = "127.0.0.1"
     api_port: int = 8000
     log_level: str = "INFO"
@@ -27,27 +44,5 @@ class Settings(BaseSettings):
     understanding_group_size: int = 6
     worktree_root: str = "~/.review-pilot/worktrees"
 
-    class Config:
-        env_file = ".env.local"
-        case_sensitive = False
-
-    def __init__(self, **data: Any) -> None:
-        super().__init__(**data)
-        self._validate_required_vars()
-
-    def _validate_required_vars(self) -> None:
-        required = [
-            "database_url",
-            "temporal_host",
-            "temporal_port",
-            "temporal_namespace",
-        ]
-        for var in required:
-            if not getattr(self, var):
-                raise ValueError(f"Required configuration variable '{var}' is not set")
-
 
 settings = Settings()
-
-# Dedicated queue so other apps sharing this Temporal server never pick up our tasks.
-TASK_QUEUE = "review-pilot"

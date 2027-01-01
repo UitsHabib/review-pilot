@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from review_pilot.core.exceptions import AnalysisErrorCode
 from review_pilot.models import AnalysisStatus, ReviewTicket
-from review_pilot.workflows import temporal_client
+from review_pilot.workflows import workflow_client
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +17,7 @@ async def is_findings_active(ticket: ReviewTicket) -> bool:
     if not ticket.findings_workflow_id:
         return False
     try:
-        return await temporal_client.is_workflow_running(ticket.findings_workflow_id)
+        return await workflow_client.is_workflow_running(ticket.findings_workflow_id)
     except Exception:
         logger.warning("Could not describe workflow %s", ticket.findings_workflow_id, exc_info=True)
         return True
@@ -39,7 +39,7 @@ async def start_findings(
     ticket.findings_mode = mode
     await db.commit()
     try:
-        await temporal_client.start_findings_workflow(
+        await workflow_client.start_findings_workflow(
             str(ticket.id),
             workflow_id,
             provider=provider,

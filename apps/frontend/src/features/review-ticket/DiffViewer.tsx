@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import hljs from 'highlight.js/lib/common';
-import 'highlight.js/styles/github.css';
+import 'highlight.js/styles/github-dark.css';
 import { apiClient } from '../../services/api';
 import { ChangedFile, FileDiff, Finding, ReviewComment } from '../../types/api';
 import { AnalysisBadges, AnalysisRationale } from './analysis';
@@ -26,7 +26,7 @@ interface DiffViewerProps {
 
 type LineRange = { start: number; end: number } | null;
 
-const HIGHLIGHT = 'outline outline-2 -outline-offset-2 outline-amber-400 !bg-amber-100';
+const HIGHLIGHT = 'outline outline-2 -outline-offset-2 outline-amber-400 !bg-amber-400/20';
 
 function highlightClass(line: number | null, range: LineRange): string {
   return range && line !== null && line >= range.start && line <= range.end ? HIGHLIGHT : '';
@@ -48,14 +48,14 @@ function escapeHtml(text: string): string {
 }
 
 const ROW_STYLES: Record<RowKind, { row: string; gutter: string; word: string }> = {
-  add: { row: 'diff-add bg-[#e6ffec]', gutter: 'bg-[#ccffd8]', word: 'bg-[#abf2bc]' },
-  del: { row: 'diff-del bg-[#ffebe9]', gutter: 'bg-[#ffd7d5]', word: 'bg-[#ffc1c0]' },
-  ctx: { row: 'diff-ctx', gutter: 'bg-white', word: '' },
-  meta: { row: 'diff-meta text-slate-500 italic', gutter: 'bg-white', word: '' },
+  add: { row: 'diff-add bg-emerald-500/10', gutter: 'bg-emerald-500/15', word: 'bg-emerald-400/30' },
+  del: { row: 'diff-del bg-red-500/10', gutter: 'bg-red-500/15', word: 'bg-red-400/30' },
+  ctx: { row: 'diff-ctx', gutter: 'bg-surface', word: '' },
+  meta: { row: 'diff-meta text-subtle italic', gutter: 'bg-surface', word: '' },
 };
 
 const GUTTER =
-  'select-none text-right align-top px-2 w-[1%] min-w-[50px] text-[#57606a] border-r border-slate-200';
+  'select-none text-right align-top px-2 w-[1%] min-w-[50px] text-subtle border-r border-line';
 
 function CodeCell({ row, language }: { row: DiffRow; language: string }) {
   const styles = ROW_STYLES[row.kind];
@@ -77,7 +77,7 @@ function CodeCell({ row, language }: { row: DiffRow; language: string }) {
   }
   return (
     <>
-      <span className="select-none text-[#57606a] pr-2">{row.kind === 'meta' ? '' : sign}</span>
+      <span className="select-none text-subtle pr-2">{row.kind === 'meta' ? '' : sign}</span>
       <code dangerouslySetInnerHTML={{ __html: html }} />
     </>
   );
@@ -111,7 +111,7 @@ interface Annotations {
 
 function selectedClass(line: number | null, annotations?: Annotations): string {
   const span = annotations?.commenting?.selection;
-  return span && line !== null && line >= span.start && line <= span.end ? '!bg-blue-200' : '';
+  return span && line !== null && line >= span.start && line <= span.end ? '!bg-link/30' : '';
 }
 
 // The "+" shown on hover over a new-file line number, like GitHub's comment button.
@@ -135,7 +135,7 @@ function NewLineGutter({
             e.preventDefault();
             commenting.onPointerDown(line, e.shiftKey);
           }}
-          className="absolute left-1 top-0 hidden group-hover:block w-4 h-4 leading-4 text-center rounded bg-blue-600 text-white"
+          className="absolute left-1 top-0 hidden group-hover:block w-4 h-4 leading-4 text-center rounded bg-brand text-brand-ink"
         >
           +
         </button>
@@ -164,8 +164,8 @@ function CommentRows({
   if (here.length === 0 && !composing) return null;
   return (
     <tr className="diff-comments">
-      {offset > 0 && <td colSpan={offset} className="bg-[#f6f8fa] border-r border-slate-200" />}
-      <td colSpan={colSpan} className="p-0 font-sans whitespace-normal bg-white">
+      {offset > 0 && <td colSpan={offset} className="bg-page/60 border-r border-line" />}
+      <td colSpan={colSpan} className="p-0 font-sans whitespace-normal bg-surface">
         <CommentThread comments={here} onEdit={commenting.onEdit} onDelete={commenting.onDelete} />
         {composing && (
           <CommentComposer
@@ -207,8 +207,8 @@ function AnnotationRow({
   if (!items || !annotations) return null;
   return (
     <tr className="diff-annotation">
-      {offset > 0 && <td colSpan={offset} className="bg-[#f6f8fa] border-r border-slate-200" />}
-      <td colSpan={colSpan} className="p-0 font-sans whitespace-normal bg-white">
+      {offset > 0 && <td colSpan={offset} className="bg-page/60 border-r border-line" />}
+      <td colSpan={colSpan} className="p-0 font-sans whitespace-normal bg-surface">
         <div className="sticky left-0 max-w-3xl">
           {items.map((f) => (
             <FindingCallout
@@ -243,8 +243,8 @@ function UnifiedTable({
         {hunks.map((hunk, h) => (
           <Fragment key={h}>
             {hunk.header && (
-              <tr className="diff-line diff-hunk bg-[#ddf4ff] text-[#57606a]">
-                <td className={`${GUTTER} bg-[#b6e3ff] border-[#b6e3ff]`} colSpan={2}>
+              <tr className="diff-line diff-hunk bg-link-soft text-subtle">
+                <td className={`${GUTTER} bg-link-soft border-link-ring`} colSpan={2}>
                   ⋯
                 </td>
                 <td className="px-2 whitespace-pre">{hunk.header}</td>
@@ -292,8 +292,8 @@ function SplitHalf({
   if (!row) {
     return (
       <>
-        <td className={`${GUTTER} bg-[#f6f8fa]`} />
-        <td className="bg-[#f6f8fa]" />
+        <td className={`${GUTTER} bg-page/60`} />
+        <td className="bg-page/60" />
       </>
     );
   }
@@ -337,8 +337,8 @@ function SplitTable({
         {hunks.map((hunk, h) => (
           <Fragment key={h}>
             {hunk.header && (
-              <tr className="diff-line diff-hunk bg-[#ddf4ff] text-[#57606a]">
-                <td className={`${GUTTER} bg-[#b6e3ff] border-[#b6e3ff]`}>⋯</td>
+              <tr className="diff-line diff-hunk bg-link-soft text-subtle">
+                <td className={`${GUTTER} bg-link-soft border-link-ring`}>⋯</td>
                 <td className="px-2 whitespace-pre" colSpan={3}>
                   {hunk.header}
                 </td>
@@ -424,7 +424,7 @@ function StatSquares({ additions, deletions }: { additions: number; deletions: n
         <span
           key={i}
           className={`w-2 h-2 ${
-            total === 0 ? 'bg-slate-300' : i < addSquares ? 'bg-[#1a7f37]' : 'bg-[#cf222e]'
+            total === 0 ? 'bg-line-strong' : i < addSquares ? 'bg-st-done-dot' : 'bg-st-attention-dot'
           }`}
         />
       ))}
@@ -432,7 +432,7 @@ function StatSquares({ additions, deletions }: { additions: number; deletions: n
   );
 }
 
-const BUTTON = 'px-2 py-0.5 text-xs border border-slate-300 rounded bg-[#f6f8fa] hover:bg-slate-100';
+const BUTTON = 'px-2 py-0.5 text-xs border border-line-strong rounded bg-page/60 hover:bg-white/5';
 
 export function DiffViewer({ ticketId, file, focus: requestedFocus = null, findings = [] }: DiffViewerProps) {
   const [jump, setJump] = useState<DiffFocus | null>(null);
@@ -551,23 +551,23 @@ export function DiffViewer({ ticketId, file, focus: requestedFocus = null, findi
   };
 
   return (
-    <div className="border border-slate-300 rounded-md">
-      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 px-3 py-2 bg-[#f6f8fa] border-b border-slate-300 rounded-t-md">
+    <div className="border border-line-strong rounded-md">
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 px-3 py-2 bg-page/60 border-b border-line-strong rounded-t-md">
         <button
           type="button"
           aria-label={collapsed ? 'Expand file' : 'Collapse file'}
           aria-expanded={!collapsed}
           onClick={() => setCollapsed((c) => !c)}
-          className="text-slate-600 w-4"
+          className="text-muted w-4"
         >
           {collapsed ? '▸' : '▾'}
         </button>
         <span className="text-xs font-mono">
-          <span className="text-[#1a7f37]">+{file.additions}</span>{' '}
-          <span className="text-[#cf222e]">−{file.deletions}</span>
+          <span className="text-st-done-fg">+{file.additions}</span>{' '}
+          <span className="text-st-attention-fg">−{file.deletions}</span>
         </span>
         <StatSquares additions={file.additions} deletions={file.deletions} />
-        <h4 className="font-mono text-sm font-semibold text-slate-900 break-all">
+        <h4 className="font-mono text-sm font-semibold text-ink break-all">
           {file.previous_path ? `${file.previous_path} → ${file.file_path}` : file.file_path}
         </h4>
         <button type="button" onClick={copyPath} className={BUTTON} title="Copy file path">
@@ -593,14 +593,14 @@ export function DiffViewer({ ticketId, file, focus: requestedFocus = null, findi
                 aria-pressed={mode === value}
                 onClick={() => setMode(value)}
                 className={`${BUTTON} capitalize first:rounded-r-none last:rounded-l-none ${
-                  mode === value ? '!bg-white font-semibold' : ''
+                  mode === value ? '!bg-surface-raised font-semibold' : ''
                 }`}
               >
                 {value}
               </button>
             ))}
           </span>
-          <label className="flex items-center gap-1 text-xs text-slate-700">
+          <label className="flex items-center gap-1 text-xs text-body">
             <input
               type="checkbox"
               checked={viewed}
@@ -618,10 +618,10 @@ export function DiffViewer({ ticketId, file, focus: requestedFocus = null, findi
 
       {!collapsed && (
         <div ref={bodyRef}>
-          {loading && <p className="p-3 text-sm text-slate-600">Loading diff...</p>}
+          {loading && <p className="p-3 text-sm text-muted">Loading diff...</p>}
 
           {error && (
-            <div className="m-3 bg-red-50 border border-red-200 rounded p-3 text-sm text-red-700">
+            <div className="m-3 bg-st-attention-bg border border-red-400/30 rounded p-3 text-sm text-st-attention-fg">
               <p>{error}</p>
               <button type="button" onClick={load} className="mt-2 underline">
                 Retry
@@ -630,13 +630,13 @@ export function DiffViewer({ ticketId, file, focus: requestedFocus = null, findi
           )}
 
           {diff && diff.diff === null && (
-            <p className="p-3 text-sm text-slate-600">No textual diff available</p>
+            <p className="p-3 text-sm text-muted">No textual diff available</p>
           )}
 
           {diff && diff.diff !== null && (
             <>
               {diff.diff_truncated && (
-                <p className="text-sm text-yellow-800 bg-yellow-50 border-b border-yellow-200 p-2">
+                <p className="text-sm text-st-waiting-fg bg-st-waiting-bg border-b border-st-waiting-dot/40 p-2">
                   This diff was truncated because it is too large.
                 </p>
               )}

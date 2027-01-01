@@ -6,7 +6,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   rate_limited: 'GitHub rate limit reached. Wait a few minutes and retry.',
   invalid_url: 'The pull request URL is not valid.',
   timeout: 'Fetching the pull request timed out.',
-  start_failed: 'Could not start the import. Is the workflow service running?',
+  start_failed: 'Could not start the import. Try again.',
+  interrupted: 'The app closed before the import finished. Retry to fetch the PR.',
   legacy: 'This ticket was created before PR data was imported. Retry to fetch it.',
   unknown: 'Fetching the pull request failed unexpectedly.',
 };

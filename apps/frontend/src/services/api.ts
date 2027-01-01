@@ -23,7 +23,9 @@ import {
   UnderstandRequest,
 } from '../types/api';
 
-const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000';
+// Dev uses the API server directly; the packaged desktop app is same-origin.
+const configuredBase = import.meta.env.VITE_API_BASE?.trim();
+const API_BASE = configuredBase || (import.meta.env.DEV ? 'http://localhost:8000' : '');
 const REQUEST_TIMEOUT = 30000;
 
 export class ApiError extends Error {

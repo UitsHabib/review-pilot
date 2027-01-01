@@ -36,7 +36,7 @@ jobs:
             ${{ runner.os }}-pnpm-store-
 
       - name: Install frontend dependencies
-        run: pnpm --filter frontend install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Type check frontend
         run: pnpm --filter frontend typecheck
@@ -53,23 +53,7 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     env:
-      TEMPORAL_HOST: localhost
-      TEMPORAL_PORT: '7233'
-      TEMPORAL_NAMESPACE: default
-    services:
-      postgres:
-        image: postgres:15-alpine
-        env:
-          POSTGRES_USER: user
-          POSTGRES_PASSWORD: password
-          POSTGRES_DB: review_pilot
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
+      RP_DATABASE_URL: sqlite+aiosqlite:////tmp/reviewpilot-test.db
 
     steps:
       - uses: actions/checkout@v4
@@ -91,27 +75,12 @@ jobs:
       - name: Lint backend
         run: cd backend && uv run ruff check .
 
-      - name: Create test database
-        env:
-          DATABASE_URL: postgresql+psycopg://user:password@localhost:5432/review_pilot_test
-        run: |
-          cd backend
-          psql -h localhost -U user -d postgres -c "CREATE DATABASE review_pilot_test;"
-        continue-on-error: true
-
       - name: Run database migrations
-        env:
-          DATABASE_URL: postgresql+psycopg://user:password@localhost:5432/review_pilot
-        run: cd backend && uv run alembic upgrade head
-
-      - name: Test database migrations
-        env:
-          DATABASE_URL: postgresql+psycopg://user:password@localhost:5432/review_pilot
-        run: cd backend && uv run pytest tests/db/ -v
+        run: |
+          rm -f /tmp/reviewpilot-test.db
+          cd backend && uv run alembic upgrade head
 
       - name: Run backend tests
-        env:
-          DATABASE_URL: postgresql+psycopg://user:password@localhost:5432/review_pilot
         run: cd backend && uv run pytest --cov=src/ --cov-report=xml -v
 
       - name: Upload coverage

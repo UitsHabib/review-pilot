@@ -22,7 +22,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   cli_error: 'The AI CLI failed. Check that it is installed and signed in, or try the other provider.',
   timeout: 'The AI took too long to respond.',
   malformed_output: 'The AI returned output that could not be read.',
-  start_failed: 'Could not start the analysis. Is the workflow service running?',
+  start_failed: 'Could not start the understanding analysis. Try again.',
+  interrupted: 'The app closed before this finished. Run it again to continue.',
   worktree_failed: 'Could not prepare a checkout of the pull request from your local repository.',
   unknown: 'Understanding the PR failed unexpectedly.',
 };
@@ -47,15 +48,15 @@ export function hasUnderstandingResults(
 }
 
 const STATUS_BADGE: Record<ExpectationStatus, { label: string; style: string }> = {
-  met: { label: 'Met', style: 'bg-green-100 text-green-800 border-green-300' },
-  partial: { label: 'Partially met', style: 'bg-yellow-100 text-yellow-800 border-yellow-300' },
-  missing: { label: 'Not found in diff', style: 'bg-red-100 text-red-800 border-red-300' },
-  unchecked: { label: 'Unchecked', style: 'bg-slate-100 text-slate-700 border-slate-300' },
+  met: { label: 'Met', style: 'bg-st-done-bg text-st-done-fg border-st-done-dot/50' },
+  partial: { label: 'Partially met', style: 'bg-st-waiting-bg text-st-waiting-fg border-st-waiting-dot/50' },
+  missing: { label: 'Not found in diff', style: 'bg-st-attention-bg text-st-attention-fg border-red-400/40' },
+  unchecked: { label: 'Unchecked', style: 'bg-white/5 text-body border-line-strong' },
 };
 
-const SUBHEADING = 'text-xs font-bold uppercase tracking-wider text-slate-900';
-const PRIMARY_BUTTON = 'px-3 py-1 text-sm bg-slate-900 text-white rounded hover:bg-slate-700';
-const SECONDARY_BUTTON = 'px-3 py-1 text-sm border border-slate-300 rounded bg-white hover:bg-slate-100';
+const SUBHEADING = 'text-xs font-bold uppercase tracking-wider text-ink';
+const PRIMARY_BUTTON = 'px-3 py-1 text-sm bg-brand text-brand-ink rounded hover:bg-brand-hover';
+const SECONDARY_BUTTON = 'px-3 py-1 text-sm border border-line-strong rounded bg-surface hover:bg-white/5';
 
 function evidenceLabel(e: Evidence): string {
   const end = e.end_line !== null && e.end_line !== e.start_line ? `-${e.end_line}` : '';
@@ -66,8 +67,8 @@ function BulletList({ items, label }: { items: string[]; label: string }) {
   return (
     <ul aria-label={label} className="space-y-1.5">
       {items.map((item, i) => (
-        <li key={i} className="flex gap-2 text-sm text-slate-700">
-          <span aria-hidden className="text-slate-400 select-none">
+        <li key={i} className="flex gap-2 text-sm text-body">
+          <span aria-hidden className="text-subtle select-none">
             •
           </span>
           <span>{item}</span>
@@ -97,7 +98,7 @@ function ExpectationItem({
         onClick={() => setOpen((v) => !v)}
         className="w-full flex items-start gap-2 text-left"
       >
-        <span aria-hidden className="text-slate-500 select-none w-3 mt-0.5">
+        <span aria-hidden className="text-subtle select-none w-3 mt-0.5">
           {open ? '▾' : '▸'}
         </span>
         <span
@@ -105,12 +106,12 @@ function ExpectationItem({
         >
           {badge.label}
         </span>
-        <span className="text-sm font-bold text-slate-900">{expectation.text}</span>
-        {expectation.edited && <span className="text-xs text-slate-500">(edited)</span>}
+        <span className="text-sm font-bold text-ink">{expectation.text}</span>
+        {expectation.edited && <span className="text-xs text-subtle">(edited)</span>}
       </button>
       {open && hasDetail && (
         <div className="ml-5 mt-2 space-y-2">
-          {expectation.note && <p className="text-sm text-slate-700">{expectation.note}</p>}
+          {expectation.note && <p className="text-sm text-body">{expectation.note}</p>}
           {expectation.evidence.length > 0 && (
             <ul aria-label="Evidence" className="flex flex-wrap gap-1.5">
               {expectation.evidence.map((e, i) => (
@@ -119,7 +120,7 @@ function ExpectationItem({
                     type="button"
                     title={e.note || 'Open in diff'}
                     onClick={() => onOpenEvidence(e)}
-                    className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 font-mono text-xs text-blue-800 hover:bg-slate-200"
+                    className="px-1.5 py-0.5 rounded bg-white/5 border border-line-strong font-mono text-xs text-link hover:bg-line"
                   >
                     {evidenceLabel(e)}
                   </button>
@@ -136,18 +137,18 @@ function ExpectationItem({
 function StatusBar({ brief }: { brief: Brief }) {
   const count = (st: ExpectationStatus) => brief.expectations.filter((e) => e.status === st).length;
   const parts: { label: string; n: number; style: string }[] = [
-    { label: 'met', n: count('met'), style: 'text-green-800' },
-    { label: 'partial', n: count('partial'), style: 'text-yellow-800' },
-    { label: 'missing', n: count('missing'), style: 'text-red-800' },
-    { label: 'unchecked', n: count('unchecked'), style: 'text-slate-600' },
-    { label: brief.gaps.length === 1 ? 'gap' : 'gaps', n: brief.gaps.length, style: 'text-slate-800' },
+    { label: 'met', n: count('met'), style: 'text-st-done-fg' },
+    { label: 'partial', n: count('partial'), style: 'text-st-waiting-fg' },
+    { label: 'missing', n: count('missing'), style: 'text-st-attention-fg' },
+    { label: 'unchecked', n: count('unchecked'), style: 'text-muted' },
+    { label: brief.gaps.length === 1 ? 'gap' : 'gaps', n: brief.gaps.length, style: 'text-body' },
   ].filter((p) => p.n > 0);
   return (
     <p aria-label="Summary" className="text-sm font-bold flex flex-wrap gap-x-2">
       {parts.map((p, i) => (
         <span key={p.label} className={p.style}>
           {p.n} {p.label}
-          {i < parts.length - 1 && <span className="text-slate-400 font-normal"> ·</span>}
+          {i < parts.length - 1 && <span className="text-subtle font-normal"> ·</span>}
         </span>
       ))}
     </p>
@@ -173,7 +174,7 @@ function GapList({ gaps }: { gaps: string[] }) {
             }
             className="mt-1"
           />
-          <span className={ticked.has(i) ? 'text-slate-500 line-through' : 'text-slate-800'}>{gap}</span>
+          <span className={ticked.has(i) ? 'text-subtle line-through' : 'text-body'}>{gap}</span>
         </li>
       ))}
     </ul>
@@ -221,7 +222,7 @@ function ExpectationEditor({
                   prev.map((p) => (p.key === d.key ? { ...p, text: e.target.value } : p))
                 )
               }
-              className="flex-1 border border-slate-300 rounded px-2 py-1 text-sm"
+              className="flex-1 border border-line-strong rounded px-2 py-1 text-sm"
             />
             <button
               type="button"
@@ -284,13 +285,13 @@ function BriefView({
   return (
     <div className="space-y-5">
       {(!brief.codebase_used || brief.coverage_note) && (
-        <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded px-2 py-1">
+        <p className="text-xs text-muted bg-page/50 border border-line rounded px-2 py-1">
           {brief.coverage_note ?? 'Analysed from the diff only'}
         </p>
       )}
-      <section aria-label="Why this PR exists" className="rounded-md border border-slate-200 bg-white p-4 space-y-2">
+      <section aria-label="Why this PR exists" className="rounded-md border border-line bg-surface p-4 space-y-2">
         <h4 className={SUBHEADING}>Why this PR exists</h4>
-        <p className="text-sm text-slate-800">{brief.why}</p>
+        <p className="text-sm text-body">{brief.why}</p>
         <StatusBar brief={brief} />
       </section>
 
@@ -302,7 +303,7 @@ function BriefView({
         title="Start here"
       />
 
-      <section aria-label="Expected behaviour" className="rounded-md border border-slate-200 bg-white p-4 space-y-2">
+      <section aria-label="Expected behaviour" className="rounded-md border border-line bg-surface p-4 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <h4 className={SUBHEADING}>Expected behaviour</h4>
           {!editing && (
@@ -321,9 +322,9 @@ function BriefView({
             }}
           />
         ) : sorted.length === 0 ? (
-          <p className="text-sm text-slate-600">No expectations were identified.</p>
+          <p className="text-sm text-muted">No expectations were identified.</p>
         ) : (
-          <ul className="divide-y divide-slate-200">
+          <ul className="divide-y divide-line">
             {sorted.map((e) => (
               <ExpectationItem key={e.id} expectation={e} onOpenEvidence={onOpenEvidence} />
             ))}
@@ -332,7 +333,7 @@ function BriefView({
       </section>
 
       {brief.gaps.length > 0 && (
-        <section aria-label="Gaps and questions" className="rounded-md border border-slate-200 bg-white p-4 space-y-2">
+        <section aria-label="Gaps and questions" className="rounded-md border border-line bg-surface p-4 space-y-2">
           <h4 className={SUBHEADING}>Gaps to raise</h4>
           <GapList gaps={brief.gaps} />
         </section>
@@ -344,13 +345,13 @@ function BriefView({
             type="button"
             aria-expanded={showAssumptions}
             onClick={() => setShowAssumptions((v) => !v)}
-            className="text-sm font-bold text-slate-600 hover:text-slate-900"
+            className="text-sm font-bold text-muted hover:text-ink"
           >
             {showAssumptions ? '▾' : '▸'} AI inferences ({brief.assumptions.length})
           </button>
           {showAssumptions && (
-            <div className="rounded-md bg-slate-50 border border-slate-200 p-3 space-y-1">
-              <p className="text-xs text-slate-500">Not stated in the PR. Discount as needed.</p>
+            <div className="rounded-md bg-page/50 border border-line p-3 space-y-1">
+              <p className="text-xs text-subtle">Not stated in the PR. Discount as needed.</p>
               <BulletList items={brief.assumptions} label="Assumptions list" />
             </div>
           )}
@@ -469,10 +470,10 @@ export function UnderstandingSection({
     <form
       onSubmit={submitForm}
       aria-label="Understand this PR"
-      className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-3"
+      className="rounded-md border border-line bg-page/50 p-4 space-y-3"
     >
       <div className="space-y-1">
-        <label htmlFor="understand-path" className="block text-sm font-bold text-slate-900">
+        <label htmlFor="understand-path" className="block text-sm font-bold text-ink">
           Local codebase path
         </label>
         <input
@@ -480,13 +481,13 @@ export function UnderstandingSection({
           type="text"
           value={pathValue}
           onChange={(e) => setPath(e.target.value)}
-          className="w-full border border-slate-300 rounded px-2 py-1 text-sm font-mono bg-white"
+          className="w-full border border-line-strong rounded px-2 py-1 text-sm font-mono bg-surface"
         />
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-subtle">
           Path to your local clone of this repository. Leave empty to analyse the diff only.
         </p>
         {pathError && (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-st-attention-fg">
             {pathError}
           </p>
         )}
@@ -504,8 +505,8 @@ export function UnderstandingSection({
   );
 
   const confirmation = overLimit && (
-    <div role="alertdialog" aria-label="Over size limit" className="rounded-md border border-slate-300 bg-white p-4 space-y-3">
-      <p className="text-sm text-slate-800">
+    <div role="alertdialog" aria-label="Over size limit" className="rounded-md border border-line-strong bg-surface p-4 space-y-3">
+      <p className="text-sm text-body">
         This PR has {overLimit.detail.files} files / {overLimit.detail.changed_lines} changed lines,
         over the limit of {overLimit.detail.max_files} files / {overLimit.detail.max_changed_lines}{' '}
         lines. Analysis may be shallower and slower.
@@ -533,7 +534,7 @@ export function UnderstandingSection({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-4">
-        <h3 className="text-lg font-semibold text-slate-900">Understanding</h3>
+        <h3 className="text-lg font-semibold text-ink">Understanding</h3>
         {!active && !formOpen && !overLimit && status !== 'not_started' && (
           <div className="flex gap-2">
             {failed && (
@@ -552,7 +553,7 @@ export function UnderstandingSection({
 
       {status === 'not_started' && !formOpen && !overLimit && (
         <div className="space-y-2">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted">
             Optional. The AI explains why this PR exists, checks the change against the expected
             behaviour, and suggests an order to read the files in.
           </p>
@@ -563,23 +564,23 @@ export function UnderstandingSection({
       )}
 
       {failed && (
-        <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
+        <div role="alert" className="bg-st-attention-bg border border-red-400/30 rounded-lg p-3 text-sm text-st-attention-fg">
           {understandingErrorMessage(ticket.understanding_error)}
         </div>
       )}
       {status === 'partial' && (
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-muted">
           Understanding finished with problems. {understandingErrorMessage(ticket.understanding_error)}
         </p>
       )}
-      {error && <p className="text-sm text-red-700">{error}</p>}
+      {error && <p className="text-sm text-st-attention-fg">{error}</p>}
 
       {showForm && !overLimit && form}
       {confirmation}
 
       {active && (
         <div className="space-y-2">
-          <p role="status" className="text-sm text-slate-600">
+          <p role="status" className="text-sm text-muted">
             Understanding the PR…
           </p>
           <AnalysisTerminal lines={lines} running />
@@ -609,7 +610,7 @@ export function UnderstandingSection({
             type="button"
             aria-expanded={showOutput}
             onClick={() => setShowOutput((v) => !v)}
-            className="text-sm underline text-blue-700"
+            className="text-sm underline text-link"
           >
             {showOutput ? 'Hide understanding output' : 'Show understanding output'}
           </button>
@@ -663,14 +664,14 @@ export function ReviewPathPanel({
   };
 
   return (
-    <section aria-label={title} className="rounded-md border border-slate-200 bg-white p-3 space-y-2">
+    <section aria-label={title} className="rounded-md border border-line bg-surface p-3 space-y-2">
       <div className="flex items-center justify-between gap-2">
         <h4 className={SUBHEADING}>{title}</h4>
-        <span className="text-xs font-bold text-slate-700">
+        <span className="text-xs font-bold text-body">
           {done} of {steps.length} done
         </span>
       </div>
-      {error && <p className="text-xs text-red-700">{error}</p>}
+      {error && <p className="text-xs text-st-attention-fg">{error}</p>}
       <ol className="space-y-2">
         {[...steps]
           .sort((a, b) => a.position - b.position)
@@ -688,13 +689,13 @@ export function ReviewPathPanel({
                 <button
                   type="button"
                   onClick={() => onSelectStep(step, file)}
-                  className="flex-1 text-left rounded hover:bg-slate-100 px-1"
+                  className="flex-1 text-left rounded hover:bg-white/5 px-1"
                 >
-                  <span className={`block text-sm font-semibold text-slate-900 ${step.done ? 'line-through text-slate-500' : ''}`}>
+                  <span className={`block text-sm font-semibold text-ink ${step.done ? 'line-through text-subtle' : ''}`}>
                     {i + 1}. {step.title}
                   </span>
-                  <span className="block text-xs text-slate-600">{step.reason}</span>
-                  <span className="block text-xs font-mono text-slate-700" title={step.file_path}>
+                  <span className="block text-xs text-muted">{step.reason}</span>
+                  <span className="block text-xs font-mono text-body" title={step.file_path}>
                     {fileName(step.file_path)}
                   </span>
                 </button>

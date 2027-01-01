@@ -9,9 +9,12 @@ const KIND_LABELS: Record<AIProviderKind, string> = {
   custom: 'Other CLI (runs the command as typed)',
 };
 
-const INPUT = 'w-full rounded-control border border-line bg-white px-2 py-1.5 text-sm';
-const PRIMARY = 'rounded-control bg-slate-900 px-3 py-1.5 text-sm text-white hover:bg-slate-700 disabled:opacity-50';
-const SECONDARY = 'rounded-control border border-line bg-white px-3 py-1.5 text-sm hover:bg-slate-100';
+const INPUT =
+  'min-h-10 w-full rounded-control border border-line-strong bg-page/70 px-3 py-1.5 text-sm text-ink placeholder:text-subtle focus:border-link/70';
+const PRIMARY =
+  'min-h-9 rounded-control bg-brand px-3 py-1.5 text-sm font-semibold text-brand-ink hover:bg-brand-hover disabled:opacity-45';
+const SECONDARY =
+  'min-h-9 rounded-control border border-line-strong bg-surface/80 px-3 py-1.5 text-sm text-body hover:bg-white/[0.06] hover:text-ink';
 
 function parseEnv(text: string): Record<string, string> {
   const env: Record<string, string> = {};
@@ -100,7 +103,7 @@ function ProviderForm({
           placeholder="CLAUDE_CONFIG_DIR=/Users/me/.claude-personal"
         />
       </label>
-      {error && <p className="text-sm text-red-700">{error}</p>}
+      {error && <p className="text-sm text-st-attention-fg">{error}</p>}
       <div className="flex gap-2">
         <button type="submit" disabled={busy} className={PRIMARY}>
           {initial ? 'Save' : 'Add provider'}
@@ -145,8 +148,8 @@ export function AIProvidersDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4">
-      <div role="dialog" aria-label="AI providers" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-panel bg-white p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+      <div role="dialog" aria-label="AI providers" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-panel bg-surface p-6 shadow-xl">
         <div className="mb-4 flex items-start justify-between">
           <div>
             <h2 className="text-lg font-semibold text-ink">AI providers</h2>
@@ -164,7 +167,7 @@ export function AIProvidersDialog({ onClose }: { onClose: () => void }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-medium text-ink">{p.name}</span>
                   <span className="rounded border border-line px-1 text-xs text-muted">{p.builtin ? 'built-in' : p.kind}</span>
-                  <span className={`text-xs ${p.available ? 'text-green-700' : 'text-red-700'}`}>
+                  <span className={`text-xs ${p.available ? 'text-st-done-fg' : 'text-st-attention-fg'}`}>
                     {p.available ? 'found' : 'not found on PATH'}
                   </span>
                   <span className="ml-auto flex gap-2">
@@ -186,7 +189,7 @@ export function AIProvidersDialog({ onClose }: { onClose: () => void }) {
                 <p className="mt-1 truncate font-mono text-xs text-muted">{p.command}</p>
                 {result === 'running' && <p className="mt-1 text-xs text-muted">Testing…</p>}
                 {result && result !== 'running' && (
-                  <p className={`mt-1 text-xs ${result.ok ? 'text-green-700' : 'text-red-700'}`}>
+                  <p className={`mt-1 text-xs ${result.ok ? 'text-st-done-fg' : 'text-st-attention-fg'}`}>
                     {result.ok ? `Works — replied: ${result.output}` : `Failed: ${result.error}`}
                   </p>
                 )}
@@ -194,7 +197,7 @@ export function AIProvidersDialog({ onClose }: { onClose: () => void }) {
             );
           })}
         </ul>
-        {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+        {error && <p className="mt-2 text-sm text-st-attention-fg">{error}</p>}
         <div className="mt-4">
           {editing ? (
             <ProviderForm initial={editing === 'new' ? null : editing} onSaved={saved} onCancel={() => setEditing(null)} />

@@ -4,11 +4,8 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
-from temporalio import activity
-from temporalio.exceptions import ApplicationError
-
 from review_pilot.core.config import settings
-from review_pilot.core.exceptions import IngestionErrorCode
+from review_pilot.core.exceptions import ApplicationError, IngestionErrorCode
 from review_pilot.db.session import AsyncSessionLocal
 from review_pilot.models import ChangeType
 from review_pilot.providers.ai import subprocess_manager
@@ -181,7 +178,6 @@ def _commit_from_api(raw: dict[str, Any]) -> PRCommitData:
     )
 
 
-@activity.defn
 async def fetch_pr_metadata(pr_url: str) -> GitHubPRMetadata:
     """Fetch PR metadata and commits using the GitHub CLI."""
     repo, pr_number = _parse_pr_url_or_raise(pr_url)
@@ -257,11 +253,10 @@ def _file_row(raw: dict[str, Any], max_bytes: int) -> dict[str, Any]:
     }
 
 
-@activity.defn
 async def persist_files(ticket_id: str, pr_url: str) -> PersistFilesResult:
     """Fetch the PR's files (GitHub caps this endpoint at 3000) and store them.
 
-    Diffs go straight to the database so they never enter Temporal history.
+    Diffs go straight to the database and never pass through an orchestration layer.
     """
     repo, pr_number = _parse_pr_url_or_raise(pr_url)
     raw_files = await _gh_paginated(f"repos/{repo}/pulls/{pr_number}/files")

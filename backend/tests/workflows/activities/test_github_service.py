@@ -3,9 +3,8 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from temporalio.exceptions import ApplicationError
-
 from review_pilot.core.config import settings
+from review_pilot.core.exceptions import ApplicationError
 from review_pilot.workflows.activities import github_service
 from review_pilot.workflows.activities.github_service import (
     GitHubPRMetadata,

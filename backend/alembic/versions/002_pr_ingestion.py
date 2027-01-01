@@ -7,7 +7,6 @@ Create Date: 2026-12-10 10:00:00.000000
 """
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision = "002"
@@ -37,19 +36,19 @@ DEDUPE_FILE_REVIEWS_SQL = """
 """
 
 
-def _ingestion_enum() -> postgresql.ENUM:
-    return postgresql.ENUM(*INGESTION_VALUES, name="ingestionstatus", create_type=False)
+def _ingestion_enum() -> sa.Enum:
+    return sa.Enum(
+        *INGESTION_VALUES, name="ingestionstatus", native_enum=False, create_constraint=False
+    )
 
 
-def _change_type_enum() -> postgresql.ENUM:
-    return postgresql.ENUM(*CHANGE_TYPE_VALUES, name="changetype", create_type=False)
+def _change_type_enum() -> sa.Enum:
+    return sa.Enum(
+        *CHANGE_TYPE_VALUES, name="changetype", native_enum=False, create_constraint=False
+    )
 
 
 def upgrade() -> None:
-    bind = op.get_bind()
-    postgresql.ENUM(*INGESTION_VALUES, name="ingestionstatus").create(bind, checkfirst=True)
-    postgresql.ENUM(*CHANGE_TYPE_VALUES, name="changetype").create(bind, checkfirst=True)
-
     op.add_column("review_tickets", sa.Column("description", sa.Text(), nullable=True))
     op.add_column("review_tickets", sa.Column("additions", sa.Integer(), nullable=True))
     op.add_column("review_tickets", sa.Column("deletions", sa.Integer(), nullable=True))
@@ -89,14 +88,15 @@ def upgrade() -> None:
     )
 
     op.execute(DEDUPE_FILE_REVIEWS_SQL)
-    op.create_unique_constraint(
-        "uq_file_reviews_ticket_path", "file_reviews", ["ticket_id", "file_path"]
-    )
+    with op.batch_alter_table("file_reviews") as batch:
+        batch.create_unique_constraint(
+            "uq_file_reviews_ticket_path", ["ticket_id", "file_path"]
+        )
 
     op.create_table(
         "pr_commits",
-        sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
-        sa.Column("ticket_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("id", sa.Uuid(as_uuid=True), nullable=False),
+        sa.Column("ticket_id", sa.Uuid(as_uuid=True), nullable=False),
         sa.Column("sha", sa.String(), nullable=False),
         sa.Column("message", sa.Text(), nullable=False),
         sa.Column("author", sa.String(), nullable=False),
@@ -111,27 +111,25 @@ def downgrade() -> None:
     op.drop_index("ix_pr_commits_ticket_id", table_name="pr_commits")
     op.drop_table("pr_commits")
 
-    op.drop_constraint("uq_file_reviews_ticket_path", "file_reviews", type_="unique")
-    for column in (
-        "diff_truncated",
-        "diff",
-        "previous_path",
-        "deletions",
-        "additions",
-        "change_type",
-    ):
-        op.drop_column("file_reviews", column)
+    with op.batch_alter_table("file_reviews") as batch:
+        batch.drop_constraint("uq_file_reviews_ticket_path", type_="unique")
+        for column in (
+            "diff_truncated",
+            "diff",
+            "previous_path",
+            "deletions",
+            "additions",
+            "change_type",
+        ):
+            batch.drop_column(column)
 
-    for column in (
-        "ingestion_error",
-        "ingestion_status",
-        "head_sha",
-        "deletions",
-        "additions",
-        "description",
-    ):
-        op.drop_column("review_tickets", column)
-
-    bind = op.get_bind()
-    postgresql.ENUM(name="changetype").drop(bind, checkfirst=True)
-    postgresql.ENUM(name="ingestionstatus").drop(bind, checkfirst=True)
+    with op.batch_alter_table("review_tickets") as batch:
+        for column in (
+            "ingestion_error",
+            "ingestion_status",
+            "head_sha",
+            "deletions",
+            "additions",
+            "description",
+        ):
+            batch.drop_column(column)

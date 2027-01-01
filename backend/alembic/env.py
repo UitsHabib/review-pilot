@@ -1,16 +1,16 @@
 import os
 import sys
-import asyncio
 from logging.config import fileConfig
 
-from sqlalchemy.ext.asyncio import create_async_engine
 from alembic import context
+from sqlalchemy import create_engine, pool
 
 # Add src directory to path for imports
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from review_pilot.core.config import settings
 from review_pilot.db.base import Base
+from review_pilot import models  # noqa: F401  (populates Base.metadata)
 
 config = context.config
 
@@ -20,9 +20,13 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
+def _sync_url(url: str) -> str:
+    return url.replace("sqlite+aiosqlite", "sqlite+pysqlite")
+
+
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
-    url = settings.database_url
+    url = config.get_main_option("sqlalchemy.url") or _sync_url(settings.database_url)
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -34,33 +38,18 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
-async def run_migrations_online() -> None:
-    """Run migrations in 'online' mode with async support."""
-    # Convert asyncpg URL to psycopg for alembic (synchronous)
-    database_url = settings.database_url
-    if "asyncpg" in database_url:
-        database_url = database_url.replace("postgresql+asyncpg", "postgresql+psycopg")
-
-    engine = create_async_engine(
-        database_url,
-        echo=False,
-        future=True,
-    )
-
-    async with engine.begin() as connection:
-        await connection.run_sync(
-            lambda conn: context.configure(
-                connection=conn,
-                target_metadata=target_metadata,
-            )
-        )
-
-        await connection.run_sync(lambda conn: context.run_migrations())
-
-    await engine.dispose()
+def run_migrations_online() -> None:
+    """Run migrations in 'online' mode (synchronous driver works on SQLite and Postgres)."""
+    url = config.get_main_option("sqlalchemy.url") or _sync_url(settings.database_url)
+    engine = create_engine(url, poolclass=pool.NullPool)
+    with engine.connect() as connection:
+        context.configure(connection=connection, target_metadata=target_metadata)
+        with context.begin_transaction():
+            context.run_migrations()
+    engine.dispose()
 
 
 if context.is_offline_mode():
     run_migrations_offline()
 else:
-    asyncio.run(run_migrations_online())
+    run_migrations_online()

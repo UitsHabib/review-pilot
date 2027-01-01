@@ -7,8 +7,8 @@ import { usageSummary } from './usage';
 
 const SEGMENT: Record<StageState, string> = {
   done: 'bg-brand',
-  running: 'bg-blue-500 ring-2 ring-brand-ring animate-soft-pulse',
-  failed: 'bg-red-500 ring-2 ring-red-100',
+  running: 'bg-st-running-dot ring-2 ring-brand-ring animate-soft-pulse',
+  failed: 'bg-st-attention-dot ring-2 ring-st-attention-dot/25',
   idle: 'bg-line',
 };
 
@@ -80,7 +80,7 @@ function ActionsMenu({ label, onDelete }: { label: string; onDelete: () => void 
               setOpen(false);
               onDelete();
             }}
-            className="block w-full px-3 py-1.5 text-left text-sm font-medium text-red-700 hover:bg-red-50"
+            className="block w-full px-3 py-1.5 text-left text-sm font-medium text-st-attention-fg hover:bg-st-attention-bg"
           >
             Delete
           </button>
@@ -124,10 +124,10 @@ export function TicketCard({
           onOpen();
         }
       }}
-      className={`flex min-w-0 cursor-pointer flex-col gap-3.5 rounded-card border px-[18px] py-4 transition hover:-translate-y-px hover:shadow-[0_6px_20px_rgba(14,21,37,.08)] ${
+      className={`flex min-w-0 cursor-pointer flex-col gap-3.5 rounded-card border px-[18px] py-4 transition hover:-translate-y-px hover:shadow-[0_10px_28px_rgba(0,0,0,0.35)] ${
         group === 'attention'
-          ? 'border-red-200 bg-[#fffafa]'
-          : 'border-line bg-surface shadow-[0_1px_2px_rgba(14,21,37,.04)]'
+          ? 'border-red-400/30 bg-st-attention-bg/60'
+          : 'border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.3)]'
       }`}
     >
       <div className="flex items-start justify-between gap-3">
@@ -169,8 +169,8 @@ export function TicketCard({
           </span>
           {ticket.additions != null && ticket.deletions != null && (
             <span className="font-mono text-xs">
-              <span className="text-green-700">+{ticket.additions}</span>{' '}
-              <span className="text-red-700">−{ticket.deletions}</span>
+              <span className="text-st-done-fg">+{ticket.additions}</span>{' '}
+              <span className="text-st-attention-fg">−{ticket.deletions}</span>
             </span>
           )}
           {hasUsage && ticket.usage && (
@@ -187,7 +187,7 @@ export function TicketCard({
       </div>
 
       {ticket.ingestion_status === 'failed' && (
-        <p className="m-0 text-sm text-red-700">{ingestionErrorMessage(ticket.ingestion_error)}</p>
+        <p className="m-0 text-sm text-st-attention-fg">{ingestionErrorMessage(ticket.ingestion_error)}</p>
       )}
     </div>
   );
@@ -196,9 +196,9 @@ export function TicketCard({
 export function SkeletonCard() {
   return (
     <div className="space-y-3 rounded-card border border-line bg-surface p-4" aria-hidden>
-      <div className="h-4 w-2/3 animate-pulse rounded bg-slate-200" />
-      <div className="h-1.5 w-full animate-pulse rounded bg-slate-200" />
-      <div className="h-3 w-1/3 animate-pulse rounded bg-slate-200" />
+      <div className="h-4 w-2/3 animate-pulse rounded bg-line" />
+      <div className="h-1.5 w-full animate-pulse rounded bg-line" />
+      <div className="h-3 w-1/3 animate-pulse rounded bg-line" />
     </div>
   );
 }

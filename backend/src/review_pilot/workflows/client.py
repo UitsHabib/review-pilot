@@ -1,41 +1,20 @@
 import uuid
-from datetime import timedelta
-from temporalio.client import Client, WorkflowExecutionStatus
-from review_pilot.core.config import TASK_QUEUE, settings
+
 from review_pilot.workflows.definitions import (
     FileAnalysisInput,
-    FileAnalysisWorkflow,
     FindingsInput,
-    FindingsWorkflow,
     PRAnalysisInput,
-    PRAnalysisWorkflow,
     UnderstandingInput,
-    UnderstandingWorkflow,
+    run_file_analysis,
+    run_findings,
+    run_pr_analysis,
+    run_understanding,
 )
+from review_pilot.workflows.runner import runner
 
-WORKFLOW_EXECUTION_TIMEOUT = timedelta(hours=2)
 
-
-class TemporalClient:
-    def __init__(self) -> None:
-        self.client: Client | None = None
-
-    async def connect(self) -> None:
-        """Connect to Temporal server."""
-        self.client = await Client.connect(
-            f"{settings.temporal_host}:{settings.temporal_port}",
-            namespace=settings.temporal_namespace,
-        )
-
-    async def _ensure_connected(self) -> Client:
-        if self.client is None:
-            await self.connect()
-        assert self.client is not None
-        return self.client
-
-    async def disconnect(self) -> None:
-        """Disconnect from Temporal server."""
-        self.client = None
+class WorkflowClient:
+    """Starts orchestration jobs in the backend process; jobs persist their own status in the DB."""
 
     @staticmethod
     def new_workflow_id(ticket_id: str) -> str:
@@ -44,30 +23,24 @@ class TemporalClient:
     async def start_pr_analysis_workflow(
         self, ticket_id: str, pr_url: str, workflow_id: str | None = None
     ) -> str:
-        """Start PR ingestion; returns the workflow ID. The run ID is recorded by the workflow."""
-        client = await self._ensure_connected()
-
         workflow_id = workflow_id or self.new_workflow_id(ticket_id)
-        await client.start_workflow(
-            PRAnalysisWorkflow.run,
-            PRAnalysisInput(ticket_id=ticket_id, pr_url=pr_url),
-            id=workflow_id,
-            task_queue=TASK_QUEUE,
-            execution_timeout=WORKFLOW_EXECUTION_TIMEOUT,
+        runner.start(
+            workflow_id,
+            run_pr_analysis(PRAnalysisInput(ticket_id=ticket_id, pr_url=pr_url), workflow_id),
         )
         return workflow_id
 
     async def start_file_analysis_workflow(
         self, ticket_id: str, workflow_id: str, failed_only: bool = False, provider: str = "claude"
     ) -> str:
-        """Start (re-)analysis of an ingested ticket; returns the workflow ID."""
-        client = await self._ensure_connected()
-        await client.start_workflow(
-            FileAnalysisWorkflow.run,
-            FileAnalysisInput(ticket_id=ticket_id, failed_only=failed_only, provider=provider),
-            id=workflow_id,
-            task_queue=TASK_QUEUE,
-            execution_timeout=WORKFLOW_EXECUTION_TIMEOUT,
+        runner.start(
+            workflow_id,
+            run_file_analysis(
+                FileAnalysisInput(
+                    ticket_id=ticket_id, failed_only=failed_only, provider=provider
+                ),
+                workflow_id,
+            ),
         )
         return workflow_id
 
@@ -80,20 +53,18 @@ class TemporalClient:
         remote: str | None = None,
         recheck: bool = False,
     ) -> str:
-        """Start PR understanding for an ingested ticket; returns the workflow ID."""
-        client = await self._ensure_connected()
-        await client.start_workflow(
-            UnderstandingWorkflow.run,
-            UnderstandingInput(
-                ticket_id=ticket_id,
-                provider=provider,
-                local_path=local_path,
-                remote=remote,
-                recheck=recheck,
+        runner.start(
+            workflow_id,
+            run_understanding(
+                UnderstandingInput(
+                    ticket_id=ticket_id,
+                    provider=provider,
+                    local_path=local_path,
+                    remote=remote,
+                    recheck=recheck,
+                ),
+                workflow_id,
             ),
-            id=workflow_id,
-            task_queue=TASK_QUEUE,
-            execution_timeout=WORKFLOW_EXECUTION_TIMEOUT,
         )
         return workflow_id
 
@@ -106,29 +77,26 @@ class TemporalClient:
         remote: str | None = None,
         mode: str = "grouped",
     ) -> str:
-        """Start the AI review (bugs, gaps, edge cases); returns the workflow ID."""
-        client = await self._ensure_connected()
-        await client.start_workflow(
-            FindingsWorkflow.run,
-            FindingsInput(
-                ticket_id=ticket_id,
-                provider=provider,
-                local_path=local_path,
-                remote=remote,
-                mode=mode,
+        runner.start(
+            workflow_id,
+            run_findings(
+                FindingsInput(
+                    ticket_id=ticket_id,
+                    provider=provider,
+                    local_path=local_path,
+                    remote=remote,
+                    mode=mode,
+                ),
+                workflow_id,
             ),
-            id=workflow_id,
-            task_queue=TASK_QUEUE,
-            execution_timeout=WORKFLOW_EXECUTION_TIMEOUT,
         )
         return workflow_id
 
     async def is_workflow_running(self, workflow_id: str) -> bool:
-        """Whether Temporal still considers the workflow running."""
-        client = await self._ensure_connected()
+        return runner.is_running(workflow_id)
 
-        description = await client.get_workflow_handle(workflow_id).describe()
-        return description.status == WorkflowExecutionStatus.RUNNING
+    async def disconnect(self) -> None:
+        await runner.shutdown()
 
 
-temporal_client = TemporalClient()
+workflow_client = WorkflowClient()

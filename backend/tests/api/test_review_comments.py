@@ -8,11 +8,11 @@ from review_pilot.services.github_review import (
     ReviewLineComment,
     build_review_payload,
 )
-from tests.api.test_review_tickets import _ready_ticket, api, temporal  # noqa: F401
+from tests.api.test_review_tickets import _ready_ticket, api, workflow  # noqa: F401
 
 
 async def test_review_comments_draft_and_submit(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any  # noqa: F811
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any  # noqa: F811
 ) -> None:
     ticket_id = await _ready_ticket(api, async_db_session)
     created = await api.post(
@@ -57,7 +57,7 @@ async def test_review_comments_draft_and_submit(
 
 
 async def test_review_submit_surfaces_github_errors(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any  # noqa: F811
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any  # noqa: F811
 ) -> None:
     ticket_id = await _ready_ticket(api, async_db_session)
     await api.post(
@@ -91,7 +91,7 @@ def test_build_review_payload_uses_right_side_and_ranges() -> None:
 
 
 async def test_delete_ticket_removes_it_and_its_comments(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any  # noqa: F811
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any  # noqa: F811
 ) -> None:
     ticket_id = await _ready_ticket(api, async_db_session)
     await api.post(

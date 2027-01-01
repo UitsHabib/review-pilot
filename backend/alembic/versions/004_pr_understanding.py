@@ -7,7 +7,6 @@ Create Date: 2026-12-10 14:00:00.000000
 """
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 revision = "004"
 down_revision = "003"
@@ -18,7 +17,9 @@ ANALYSIS_VALUES = ("not_started", "pending", "running", "completed", "partial", 
 
 
 def upgrade() -> None:
-    status = postgresql.ENUM(*ANALYSIS_VALUES, name="analysisstatus", create_type=False)
+    status = sa.Enum(
+        *ANALYSIS_VALUES, name="analysisstatus", native_enum=False, create_constraint=False
+    )
     op.add_column(
         "review_tickets",
         sa.Column("understanding_status", status, nullable=False, server_default="not_started"),
@@ -33,8 +34,8 @@ def upgrade() -> None:
 
     op.create_table(
         "review_steps",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("ticket_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("id", sa.Uuid(as_uuid=True), primary_key=True),
+        sa.Column("ticket_id", sa.Uuid(as_uuid=True), nullable=False),
         sa.Column("position", sa.Integer(), nullable=False),
         sa.Column("title", sa.String(), nullable=False),
         sa.Column("reason", sa.Text(), nullable=False),
@@ -60,12 +61,14 @@ def downgrade() -> None:
     op.drop_table("repository_settings")
     op.drop_index("ix_review_steps_ticket_id", table_name="review_steps")
     op.drop_table("review_steps")
-    op.drop_column("file_reviews", "contribution")
-    op.drop_column("file_reviews", "role")
-    for column in (
-        "understanding_brief",
-        "understanding_workflow_id",
-        "understanding_error",
-        "understanding_status",
-    ):
-        op.drop_column("review_tickets", column)
+    with op.batch_alter_table("file_reviews") as batch:
+        batch.drop_column("contribution")
+        batch.drop_column("role")
+    with op.batch_alter_table("review_tickets") as batch:
+        for column in (
+            "understanding_brief",
+            "understanding_workflow_id",
+            "understanding_error",
+            "understanding_status",
+        ):
+            batch.drop_column(column)

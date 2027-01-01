@@ -3,8 +3,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import delete, func, select
-from temporalio import activity
-from temporalio.exceptions import ApplicationError
+from review_pilot.core.exceptions import ApplicationError
 
 from review_pilot.analysis.findings_parsing import parse_findings
 from review_pilot.analysis.findings_prompts import build_findings_prompt
@@ -51,7 +50,6 @@ async def _set_failed(ticket_id: UUID, error: str) -> None:
         await session.commit()
 
 
-@activity.defn
 async def prepare_findings(
     ticket_id: str, workflow_id: str, local_path: str | None, remote: str | None, mode: str
 ) -> FindingsPlan:
@@ -100,7 +98,6 @@ async def prepare_findings(
     return FindingsPlan(groups=groups, worktree=worktree)
 
 
-@activity.defn
 async def review_files(
     ticket_id: str, file_ids: list[str], provider: str, worktree: str | None
 ) -> GroupResult:
@@ -180,7 +177,6 @@ async def review_files(
     return GroupResult(completed=len(hunks), failed=0)
 
 
-@activity.defn
 async def finalize_findings(ticket_id: str, local_path: str | None, errors: list[str]) -> str:
     """Record the final status and drop the worktree."""
     ticket_uuid = UUID(ticket_id)
@@ -206,7 +202,6 @@ async def finalize_findings(ticket_id: str, local_path: str | None, errors: list
         return status.value
 
 
-@activity.defn
 async def mark_findings_failed(ticket_id: str, local_path: str | None, error: str) -> None:
     """Drop the worktree and record the failure unless a specific error is already stored."""
     await remove_worktree(local_path, _worktree_key(ticket_id))

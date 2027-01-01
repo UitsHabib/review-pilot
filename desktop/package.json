@@ -1,0 +1,84 @@
+{
+  "name": "reviewpilot-desktop",
+  "productName": "ReviewPilot",
+  "version": "0.1.0",
+  "description": "ReviewPilot desktop app",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "build:frontend": "cd .. && pnpm install --frozen-lockfile && pnpm --filter frontend build",
+    "build:backend": "bash scripts/build-backend.sh",
+    "dist": "npm run build:frontend && npm run build:backend && electron-builder --mac",
+    "dist:dir": "npm run build:frontend && npm run build:backend && electron-builder --mac dir",
+    "release": "npm run build:frontend && npm run build:backend && electron-builder --mac --publish always"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.reviewpilot.app",
+    "productName": "ReviewPilot",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/backend-dist/reviewpilot-backend",
+        "to": "backend"
+      },
+      {
+        "from": "../apps/frontend/dist",
+        "to": "frontend"
+      }
+    ],
+    "asar": true,
+    "afterPack": "scripts/afterPack.cjs",
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "assets/icon.icns",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "extendInfo": {
+        "NSHighResolutionCapable": true
+      }
+    },
+    "dmg": {
+      "title": "${productName} ${version}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "UitsHabib",
+        "repo": "review-pilot",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/UitsHabib/review-pilot.git"
+  },
+  "author": "ReviewPilot",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}

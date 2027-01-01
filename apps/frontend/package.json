@@ -15,8 +15,8 @@
     "lint": "eslint src"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.3.1",
-    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/geist": "^6.0.2",
+    "@fontsource-variable/geist-mono": "^6.0.2",
     "highlight.js": "^11.12.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",

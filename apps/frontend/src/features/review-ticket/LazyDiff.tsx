@@ -41,8 +41,8 @@ export function LazyDiff({ id, ticketId, file, focus = null, findings }: LazyDif
       {visible ? (
         <DiffViewer ticketId={ticketId} file={file} focus={focus} findings={findings} />
       ) : (
-        <div className="border border-slate-300 rounded-md bg-[#f6f8fa] px-3 py-2 min-h-[120px]">
-          <span className="font-mono text-sm font-semibold text-slate-900 break-all">
+        <div className="border border-line-strong rounded-md bg-page/60 px-3 py-2 min-h-[120px]">
+          <span className="font-mono text-sm font-semibold text-ink break-all">
             {file.file_path}
           </span>
         </div>

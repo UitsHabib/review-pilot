@@ -3,8 +3,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import HTTPException
-from temporalio.exceptions import ApplicationError
 
+from review_pilot.core.exceptions import ApplicationError
 from review_pilot.models import IngestionStatus, ReviewTicket
 from review_pilot.services.freshness import ensure_fresh
 

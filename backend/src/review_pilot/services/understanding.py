@@ -10,7 +10,7 @@ from review_pilot.analysis.skip_rules import skip_reason
 from review_pilot.core.config import settings
 from review_pilot.core.exceptions import AnalysisErrorCode
 from review_pilot.models import AnalysisStatus, FileReview, RepositorySetting, ReviewTicket
-from review_pilot.workflows import temporal_client
+from review_pilot.workflows import workflow_client
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +35,7 @@ async def is_understanding_active(ticket: ReviewTicket) -> bool:
     if not ticket.understanding_workflow_id:
         return False
     try:
-        return await temporal_client.is_workflow_running(ticket.understanding_workflow_id)
+        return await workflow_client.is_workflow_running(ticket.understanding_workflow_id)
     except Exception:
         logger.warning("Could not describe workflow %s", ticket.understanding_workflow_id, exc_info=True)
         return True
@@ -88,7 +88,7 @@ async def start_understanding(
     ticket.understanding_workflow_id = workflow_id
     await db.commit()
     try:
-        await temporal_client.start_understanding_workflow(
+        await workflow_client.start_understanding_workflow(
             str(ticket.id),
             workflow_id,
             provider=provider,

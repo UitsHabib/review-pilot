@@ -11,7 +11,7 @@ While it runs, activities write progress lines (commands, results, Claude output
 3. `analyze_file_batch` (sequential batches, concurrent calls inside a batch): scores each file.
 4. `finalize_analysis`: sets `completed`, `partial` or `failed` and moves the ticket to `reviewing` (not on `failed`).
 
-Prompts, diffs and model output never enter Temporal history; activities read from and write to the database and return only counts.
+Prompts, diffs and model output stay in the database; orchestration functions read from and write to SQLite and return only counts or error codes.
 
 ## Rubric
 
@@ -44,7 +44,7 @@ On demand ("Understand this PR"), a separate workflow (`UnderstandingWorkflow`) 
 
 The model cites hunk ids; the server maps them to line ranges and drops anything that does not exist.
 
-**Codebase access.** If a local clone path is given (remembered per repository), a detached `git worktree` of the PR head is created under `WORKTREE_ROOT` and the CLI runs there with read-only tools (Claude `Read,Grep,Glob`; Copilot `view glob grep`). The worktree is removed afterwards, including on failure, and stale ones are swept at worker start. Without a path only the diff is used. The path must be a clone whose remote matches the PR's repository.
+**Codebase access.** If a local clone path is given (remembered per repository), a detached `git worktree` of the PR head is created under `WORKTREE_ROOT` and the CLI runs there with read-only tools (Claude `Read,Grep,Glob`; Copilot `view glob grep`). The worktree is removed afterwards, including on failure, and stale ones are swept at backend startup. Without a path only the diff is used. The path must be a clone whose remote matches the PR's repository.
 
 **Size limits.** More than `UNDERSTANDING_MAX_FILES` (30) analysable files or `UNDERSTANDING_MAX_CHANGED_LINES` (10000) changed lines returns 409 `over_limit`; the reviewer confirms (`confirmed: true`) to proceed in grouped passes, and the brief notes reduced coverage.
 

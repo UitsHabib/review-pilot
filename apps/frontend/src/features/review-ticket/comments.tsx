@@ -21,10 +21,10 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Something went wrong';
 }
 
-const BOX = 'sticky left-0 max-w-3xl my-1 mx-2 rounded-md border border-slate-300 bg-white font-sans whitespace-normal';
-const BUTTON = 'px-3 py-1 text-sm rounded border border-slate-300 bg-[#f6f8fa] hover:bg-slate-100';
+const BOX = 'sticky left-0 max-w-3xl my-1 mx-2 rounded-md border border-line-strong bg-surface font-sans whitespace-normal';
+const BUTTON = 'px-3 py-1 text-sm rounded border border-line-strong bg-page/60 hover:bg-white/5';
 const PRIMARY =
-  'px-3 py-1 text-sm rounded border border-green-700 bg-green-600 text-white hover:bg-green-700 disabled:opacity-50';
+  'min-h-9 rounded-control border border-brand-ring bg-brand px-3 py-1 text-sm font-semibold text-brand-ink hover:bg-brand-hover disabled:opacity-45';
 
 export function CommentComposer({
   label,
@@ -56,9 +56,9 @@ export function CommentComposer({
 
   return (
     <div className={`${BOX} p-3 space-y-2`} data-testid="comment-composer">
-      <p className="text-xs text-slate-600">Commenting on {label}</p>
+      <p className="text-xs text-muted">Commenting on {label}</p>
       <MarkdownEditor value={body} onChange={setBody} />
-      {error && <p className="text-xs text-red-700">{error}</p>}
+      {error && <p className="text-xs text-st-attention-fg">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onCancel} className={BUTTON}>
           Cancel
@@ -102,29 +102,29 @@ export function CommentThread({
           <div key={c.id} data-testid={`comment-${c.id}`} className={`${BOX} p-3 space-y-1`}>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {c.posted_at ? (
-                <span className="px-1.5 py-0.5 border rounded font-semibold bg-green-100 text-green-800 border-green-300">
+                <span className="px-1.5 py-0.5 border rounded font-semibold bg-st-done-bg text-st-done-fg border-st-done-dot/50">
                   Posted
                 </span>
               ) : (
-                <span className="px-1.5 py-0.5 border rounded font-semibold bg-amber-100 text-amber-900 border-amber-300">
+                <span className="px-1.5 py-0.5 border rounded font-semibold bg-st-waiting-bg text-st-waiting-fg border-st-waiting-dot/50">
                   Pending
                 </span>
               )}
-              <span className="text-slate-600">{commentLines(c)}</span>
+              <span className="text-muted">{commentLines(c)}</span>
               {c.posted_at && c.github_url && (
-                <a href={c.github_url} target="_blank" rel="noreferrer" className="underline text-blue-700">
+                <a href={c.github_url} target="_blank" rel="noreferrer" className="underline text-link">
                   View on GitHub
                 </a>
               )}
               {!c.posted_at && (
                 <span className="ml-auto flex gap-3">
-                  <button type="button" onClick={() => setEditing(c.id)} className="underline text-blue-700">
+                  <button type="button" onClick={() => setEditing(c.id)} className="underline text-link">
                     Edit
                   </button>
                   <button
                     type="button"
                     onClick={() => onDelete(c.id).catch((err) => setError(errorText(err)))}
-                    className="underline text-red-700"
+                    className="underline text-st-attention-fg"
                   >
                     Delete
                   </button>
@@ -132,7 +132,7 @@ export function CommentThread({
               )}
             </div>
             <Markdown>{c.body}</Markdown>
-            {error && <p className="text-xs text-red-700">{error}</p>}
+            {error && <p className="text-xs text-st-attention-fg">{error}</p>}
           </div>
         )
       )}
@@ -188,12 +188,12 @@ export function SubmitReviewBar({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-md border border-slate-200 bg-white px-3 py-2">
-      <span className="text-sm text-slate-900">
+    <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface px-3 py-2">
+      <span className="text-sm text-ink">
         {pending} pending comment{pending === 1 ? '' : 's'}
       </span>
       {result && (
-        <span className="text-sm text-green-800" role="status">
+        <span className="text-sm text-st-done-fg" role="status">
           Review posted ({result.posted} comment{result.posted === 1 ? '' : 's'}).{' '}
           {result.url && (
             <a href={result.url} target="_blank" rel="noreferrer" className="underline">
@@ -214,14 +214,14 @@ export function SubmitReviewBar({
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Submit review"
-            className="w-full max-w-lg rounded-lg bg-white p-5 space-y-4 shadow-xl"
+            className="w-full max-w-lg rounded-lg bg-surface p-5 space-y-4 shadow-xl"
           >
-            <h3 className="text-lg font-semibold text-slate-900">Submit your review</h3>
+            <h3 className="text-lg font-semibold text-ink">Submit your review</h3>
             <MarkdownEditor
               label="Review summary"
               value={summary}
@@ -231,7 +231,7 @@ export function SubmitReviewBar({
             />
             <fieldset className="space-y-2">
               {EVENTS.map((e) => (
-                <label key={e.id} className="flex items-start gap-2 text-sm text-slate-900">
+                <label key={e.id} className="flex items-start gap-2 text-sm text-ink">
                   <input
                     type="radio"
                     name="review-event"
@@ -241,17 +241,17 @@ export function SubmitReviewBar({
                   />
                   <span>
                     <span className="font-semibold">{e.label}</span>
-                    <span className="block text-xs text-slate-600">{e.hint}</span>
+                    <span className="block text-xs text-muted">{e.hint}</span>
                   </span>
                 </label>
               ))}
             </fieldset>
-            <p className="rounded bg-amber-50 border border-amber-300 p-2 text-sm text-slate-900">
+            <p className="rounded bg-st-waiting-bg border border-st-waiting-dot/50 p-2 text-sm text-ink">
               Are you sure? This posts a “{chosen.label}” review with {pending} comment{pending === 1 ? '' : 's'} on
               pull request #{prNumber} on GitHub. It cannot be undone from here.
             </p>
             {error && (
-              <p className="text-sm text-red-700" role="alert">
+              <p className="text-sm text-st-attention-fg" role="alert">
                 {error}
               </p>
             )}

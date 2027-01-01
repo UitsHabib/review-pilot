@@ -2,9 +2,8 @@ import logging
 
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from temporalio.exceptions import ApplicationError
 
-from review_pilot.core.exceptions import IngestionErrorCode
+from review_pilot.core.exceptions import ApplicationError, IngestionErrorCode
 from review_pilot.models import IngestionStatus, ReviewTicket
 from review_pilot.workflows.activities.github_service import (
     fetch_head_sha,
