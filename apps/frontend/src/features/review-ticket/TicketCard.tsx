@@ -6,21 +6,21 @@ import { BADGES, STAGES, StageState, relativeTime, stageStates, ticketGroup } fr
 import { usageSummary } from './usage';
 
 const SEGMENT: Record<StageState, string> = {
-  done: 'bg-brand',
+  done: 'bg-brand shadow-[0_0_12px_rgba(227,176,75,0.35)]',
   running: 'bg-st-running-dot ring-2 ring-brand-ring animate-soft-pulse',
   failed: 'bg-st-attention-dot ring-2 ring-st-attention-dot/25',
-  idle: 'bg-line',
+  idle: 'bg-line-strong',
 };
 
 function ProgressBar({ states }: { states: StageState[] }) {
   const allDone = states.every((s) => s === 'done');
   return (
-    <div className="flex gap-1" aria-hidden>
+    <div className="flex gap-2" aria-hidden>
       {STAGES.map((name, i) => (
         <span
           key={name}
           title={`${i + 1}. ${name}`}
-          className={`h-1.5 flex-1 rounded-[3px] ${allDone ? 'bg-ok' : SEGMENT[states[i]]}`}
+          className={`h-2 flex-1 rounded-full ${allDone ? 'bg-ok' : SEGMENT[states[i]]}`}
         />
       ))}
     </div>
@@ -29,8 +29,8 @@ function ProgressBar({ states }: { states: StageState[] }) {
 
 function Badge({ label, cls, dot, pulse }: { label: string; cls: string; dot: string; pulse?: boolean }) {
   return (
-    <span className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${cls}`}>
-      <span aria-hidden className={`h-[7px] w-[7px] rounded-full ${dot} ${pulse ? 'animate-soft-pulse' : ''}`} />
+    <span className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-white/5 px-4 py-1 text-xs font-semibold ${cls}`}>
+      <span aria-hidden className={`h-2 w-2 rounded-full ${dot} ${pulse ? 'animate-soft-pulse' : ''}`} />
       {label}
     </span>
   );
@@ -63,14 +63,14 @@ function ActionsMenu({ label, onDelete }: { label: string; onDelete: () => void 
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex min-h-8 min-w-8 items-center justify-center rounded-control text-lg leading-none text-muted hover:bg-page hover:text-ink"
+        className="icon-button text-lg leading-none"
       >
         ⋯
       </button>
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-10 mt-1 w-36 rounded-control border border-line bg-surface py-1 shadow-lg"
+          className="absolute right-0 z-20 mt-2 w-40 rounded-card border border-line bg-surface/95 p-2 shadow-2xl backdrop-blur-xl"
         >
           <button
             type="button"
@@ -80,7 +80,7 @@ function ActionsMenu({ label, onDelete }: { label: string; onDelete: () => void 
               setOpen(false);
               onDelete();
             }}
-            className="block w-full px-3 py-1.5 text-left text-sm font-medium text-st-attention-fg hover:bg-st-attention-bg"
+            className="block min-h-10 w-full rounded-control px-4 py-2 text-left text-sm font-medium text-st-attention-fg transition hover:bg-st-attention-bg"
           >
             Delete
           </button>
@@ -112,6 +112,7 @@ export function TicketCard({
       ? `${STAGES[currentStage]} ${states[currentStage] === 'failed' ? 'failed' : 'in progress'} (${currentStage + 1} of ${STAGES.length})`
       : `${states.filter((s) => s === 'done').length} of ${STAGES.length} stages done`;
   const hasUsage = ticket.usage && (ticket.usage.claude.calls > 0 || ticket.usage.copilot.calls > 0);
+  const attention = group === 'attention';
 
   return (
     <div
@@ -124,22 +125,45 @@ export function TicketCard({
           onOpen();
         }
       }}
-      className={`flex min-w-0 cursor-pointer flex-col gap-3.5 rounded-card border px-[18px] py-4 transition hover:-translate-y-px hover:shadow-[0_10px_28px_rgba(0,0,0,0.35)] ${
-        group === 'attention'
-          ? 'border-red-400/30 bg-st-attention-bg/60'
-          : 'border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.3)]'
+      className={`group relative flex min-w-0 cursor-pointer flex-col gap-4 overflow-hidden rounded-card border p-4 transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 sm:p-6 ${
+        attention
+          ? 'border-red-400/30 bg-gradient-to-br from-st-attention-bg/80 via-surface/70 to-surface/60 shadow-[0_24px_64px_-32px_rgba(229,111,100,0.45)] hover:border-red-400/50'
+          : 'glass-surface hover:-translate-y-0.5 hover:border-line-strong hover:shadow-[0_28px_72px_-32px_rgba(0,0,0,0.85)]'
       }`}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-[3px]">
-          <span className="font-mono text-xs font-semibold text-muted">
-            {ticket.repository ? `${ticket.repository} #${ticket.github_pr_id}` : ticket.pr_url}
-          </span>
-          <span className="break-words text-[15px] font-semibold leading-snug text-ink">
+      <span
+        aria-hidden
+        className={`absolute inset-y-6 left-0 w-1 rounded-r-full ${
+          attention
+            ? 'bg-st-attention-dot'
+            : group === 'running'
+            ? 'bg-st-running-dot'
+            : group === 'completed'
+            ? 'bg-st-done-dot'
+            : 'bg-brand'
+        }`}
+      />
+
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex min-w-0 items-center gap-2 rounded-full border border-line bg-page/50 px-4 py-1 font-mono text-xs font-medium text-muted">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0 text-subtle">
+                <circle cx="6" cy="6" r="3" />
+                <circle cx="6" cy="18" r="3" />
+                <circle cx="18" cy="6" r="3" />
+                <path d="M6 9v6M18 9a9 9 0 0 1-9 9" />
+              </svg>
+              <span className="truncate">
+                {ticket.repository ? `${ticket.repository} #${ticket.github_pr_id}` : ticket.pr_url}
+              </span>
+            </span>
+          </div>
+          <span className="break-words text-lg font-semibold leading-6 tracking-tight text-ink">
             {ticket.title || (ingesting ? 'Fetching PR…' : 'Untitled')}
           </span>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
           {ticket.ingestion_status !== 'completed' ? (
             <span
               data-testid="ingestion-badge"
@@ -151,25 +175,24 @@ export function TicketCard({
             <Badge {...BADGES[group]} />
           )}
           <PrioritySelect value={ticket.priority} onChange={onPriority} />
-          <ActionsMenu
-            label={ticket.title || ticket.pr_url}
-            onDelete={onDelete}
-          />
+          <ActionsMenu label={ticket.title || ticket.pr_url} onDelete={onDelete} />
         </div>
       </div>
 
-      <ProgressBar states={states} />
+      <div className="flex flex-col gap-2">
+        <ProgressBar states={states} />
+      </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[13px]">
-        <span className="font-medium text-body">{stageLine}</span>
-        <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 text-subtle">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line/70 pt-4 text-xs">
+        <span className="text-sm font-medium text-body">{stageLine}</span>
+        <span className="inline-flex flex-wrap items-center gap-4 text-muted">
           <span>
             {ticket.author ? `By ${ticket.author} · ` : ''}
             {relativeTime(ticket.created_at)}
           </span>
           {ticket.additions != null && ticket.deletions != null && (
-            <span className="font-mono text-xs">
-              <span className="text-st-done-fg">+{ticket.additions}</span>{' '}
+            <span className="inline-flex items-center gap-2 rounded-full border border-line bg-page/50 px-4 py-1 font-mono text-xs">
+              <span className="text-st-done-fg">+{ticket.additions}</span>
               <span className="text-st-attention-fg">−{ticket.deletions}</span>
             </span>
           )}
@@ -177,7 +200,7 @@ export function TicketCard({
             <span
               data-testid="usage-total"
               title="Total AI usage: Claude in USD, Copilot in AIC (never combined)"
-              className="rounded-control border border-line px-1.5 text-xs font-medium text-body"
+              className="rounded-full border border-line bg-page/50 px-4 py-1 text-xs font-medium text-body"
             >
               AI usage: {usageSummary(ticket.usage)}
               {ticket.usage.incomplete && ' (incomplete)'}
@@ -195,10 +218,16 @@ export function TicketCard({
 
 export function SkeletonCard() {
   return (
-    <div className="space-y-3 rounded-card border border-line bg-surface p-4" aria-hidden>
-      <div className="h-4 w-2/3 animate-pulse rounded bg-line" />
-      <div className="h-1.5 w-full animate-pulse rounded bg-line" />
-      <div className="h-3 w-1/3 animate-pulse rounded bg-line" />
+    <div className="glass-panel flex flex-col gap-4 p-4 sm:p-6" aria-hidden>
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-col gap-2">
+          <div className="h-4 w-32 animate-pulse rounded-full bg-line" />
+          <div className="h-6 w-64 max-w-full animate-pulse rounded bg-line" />
+        </div>
+        <div className="h-8 w-24 animate-pulse rounded-full bg-line" />
+      </div>
+      <div className="h-2 w-full animate-pulse rounded-full bg-line" />
+      <div className="h-4 w-48 animate-pulse rounded bg-line" />
     </div>
   );
 }

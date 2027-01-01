@@ -584,7 +584,7 @@ export function DiffViewer({ ticketId, file, focus: requestedFocus = null, findi
             {showRationale ? 'Hide' : 'Why?'}
           </button>
         )}
-        <span className="ml-auto flex items-center gap-3">
+        <span className="ml-auto flex items-center gap-4">
           <span className="inline-flex" role="group" aria-label="Diff view">
             {(['unified', 'split'] as const).map((value) => (
               <button
@@ -618,10 +618,10 @@ export function DiffViewer({ ticketId, file, focus: requestedFocus = null, findi
 
       {!collapsed && (
         <div ref={bodyRef}>
-          {loading && <p className="p-3 text-sm text-muted">Loading diff...</p>}
+          {loading && <p className="p-4 text-sm text-muted">Loading diff...</p>}
 
           {error && (
-            <div className="m-3 bg-st-attention-bg border border-red-400/30 rounded p-3 text-sm text-st-attention-fg">
+            <div className="m-4 bg-st-attention-bg border border-red-400/30 rounded p-4 text-sm text-st-attention-fg">
               <p>{error}</p>
               <button type="button" onClick={load} className="mt-2 underline">
                 Retry
@@ -630,7 +630,7 @@ export function DiffViewer({ ticketId, file, focus: requestedFocus = null, findi
           )}
 
           {diff && diff.diff === null && (
-            <p className="p-3 text-sm text-muted">No textual diff available</p>
+            <p className="p-4 text-sm text-muted">No textual diff available</p>
           )}
 
           {diff && diff.diff !== null && (

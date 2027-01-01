@@ -5,29 +5,49 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Dark graphite + deep sage surfaces, warm amber accent, soft off-white type. */
+/* ReviewPilot visual system:
+   1. Dark sage/graphite base with warm amber accent (consistent palette)
+   2. Typography: heading (text-2xl/3xl), subheading (text-lg), body (text-sm), caption (text-xs)
+   3. Primary spacing uses multiples of 8px (Tailwind 2/4/6/8/12/16)
+   4. Layered glass surfaces with subtle borders and soft ambient shadows
+*/
 html {
   color-scheme: dark;
   scroll-behavior: smooth;
 }
 
 body {
+  position: relative;
   margin: 0;
   min-height: 100vh;
   font-family: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
   font-feature-settings: 'ss01' 1, 'cv11' 1;
-  background-color: #0f1512;
+  background-color: #0b110e;
   background-image:
-    radial-gradient(1020px 920px at -12% 58%, rgba(67, 142, 90, 0.52), transparent 61%),
-    radial-gradient(780px 600px at 2% 106%, rgba(213, 163, 72, 0.24), transparent 63%),
-    radial-gradient(920px 720px at 102% -4%, rgba(74, 122, 148, 0.36), transparent 61%),
-    radial-gradient(900px 660px at 84% 104%, rgba(130, 76, 146, 0.32), transparent 63%),
-    radial-gradient(700px 460px at 46% 100%, rgba(196, 72, 86, 0.12), transparent 66%),
-    linear-gradient(160deg, #0c1310 0%, #111a15 45%, #0f1612 100%);
+    radial-gradient(1100px 760px at -10% 12%, rgba(67, 142, 90, 0.24), transparent 62%),
+    radial-gradient(920px 650px at 104% 2%, rgba(74, 122, 148, 0.2), transparent 60%),
+    radial-gradient(860px 580px at 82% 104%, rgba(130, 76, 146, 0.14), transparent 64%),
+    radial-gradient(760px 500px at 22% 100%, rgba(213, 163, 72, 0.12), transparent 66%),
+    linear-gradient(160deg, #0a100d 0%, #101914 46%, #0b120f 100%);
   background-attachment: fixed;
   color: #ecefe9;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Subtle atmospheric grid, faded at the edges so content stays readable. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(236, 239, 233, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(236, 239, 233, 0.022) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 85% 60% at 50% 0%, #000 15%, transparent 78%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 60% at 50% 0%, #000 15%, transparent 78%);
 }
 
 ::selection {
@@ -92,4 +112,41 @@ select {
   background-position: right 0.65rem center;
   background-size: 1rem;
   padding-right: 2.25rem !important;
+}
+
+@layer components {
+  /* Frosted, elevated surface for primary containers. */
+  .glass-surface {
+    @apply rounded-panel border border-line bg-surface/70 shadow-[0_24px_64px_-32px_rgba(0,0,0,0.75)] backdrop-blur-xl;
+  }
+
+  /* Lighter glass layer for secondary panels and rows. */
+  .glass-panel {
+    @apply rounded-card border border-line bg-surface/55 backdrop-blur-lg;
+  }
+
+  /* Four-level type system helpers. */
+  .eyebrow {
+    @apply text-xs font-semibold uppercase tracking-[0.14em] text-muted;
+  }
+  .page-title {
+    @apply text-2xl font-bold leading-tight tracking-[-0.03em] text-ink sm:text-3xl;
+  }
+  .section-title {
+    @apply text-lg font-semibold leading-6 tracking-tight text-ink;
+  }
+
+  /* Controls */
+  .field {
+    @apply min-h-10 rounded-control border border-line-strong bg-page/60 px-4 text-sm text-ink transition-colors placeholder:text-subtle hover:border-line-strong focus:border-brand/60 focus:bg-page/80 focus:outline-none;
+  }
+  .btn-primary {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-control bg-gradient-to-b from-[#f0c472] via-[#e3b04b] to-[#d39a3e] px-4 text-sm font-semibold text-brand-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_12px_28px_-14px_rgba(227,176,75,0.45)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45;
+  }
+  .btn-secondary {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-control border border-line-strong bg-surface/70 px-4 text-sm font-medium text-body transition hover:border-white/10 hover:bg-white/5 hover:text-ink disabled:cursor-not-allowed disabled:opacity-45;
+  }
+  .icon-button {
+    @apply inline-flex h-10 w-10 items-center justify-center rounded-control border border-transparent text-muted transition hover:border-line hover:bg-white/5 hover:text-ink;
+  }
 }

@@ -46,7 +46,9 @@ export function PrioritySelect({
           setSaving(false);
         }
       }}
-      className={`rounded-full px-3 py-1 text-sm font-medium border-0 cursor-pointer ${COLORS[value]} ${failed ? 'ring-2 ring-st-attention-dot' : ''}`}
+      className={`min-h-8 cursor-pointer rounded-full border border-line-strong px-4 text-xs font-semibold ${COLORS[value]} ${
+        failed ? 'ring-2 ring-st-attention-dot' : ''
+      }`}
     >
       {PRIORITIES.map((p) => (
         <option key={p.value} value={p.value}>

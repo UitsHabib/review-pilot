@@ -1,7 +1,7 @@
 {
   "name": "reviewpilot-desktop",
   "productName": "ReviewPilot",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "ReviewPilot desktop app",
   "private": true,
   "main": "main.cjs",

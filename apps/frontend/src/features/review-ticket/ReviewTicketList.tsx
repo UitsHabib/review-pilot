@@ -8,9 +8,8 @@ import { PRIORITIES } from './PrioritySelect';
 import { SkeletonCard, TicketCard } from './TicketCard';
 import { GROUP_TITLES, TicketGroup, ticketGroup } from './ticketStatus';
 
-const HEADING = 'm-0 text-xs font-semibold uppercase tracking-[0.08em] text-muted';
-const FIELD =
-  'min-h-11 rounded-control border border-line-strong bg-surface px-2.5 text-sm text-ink sm:h-10 sm:min-h-10';
+const HEADING = 'eyebrow m-0';
+const FIELD = 'field';
 const GROUP_ORDER: TicketGroup[] = ['attention', 'running', 'open', 'completed'];
 const PAGE_SIZE = 10;
 const INITIAL_PAGES: Record<TicketGroup, number> = {
@@ -20,7 +19,7 @@ const INITIAL_PAGES: Record<TicketGroup, number> = {
   completed: 1,
 };
 const PAGE_BUTTON =
-  'min-h-8 rounded-control border border-line-strong bg-surface/80 px-2.5 text-xs text-body hover:bg-white/5 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40';
+  'inline-flex min-h-8 items-center justify-center rounded-control border border-line-strong bg-surface/70 px-4 text-xs font-medium text-body transition hover:border-white/10 hover:bg-white/5 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40';
 
 function Paginator({
   group,
@@ -39,7 +38,7 @@ function Paginator({
   const end = Math.min(current * PAGE_SIZE, total);
   const label = GROUP_TITLES[group];
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+    <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-surface/40 px-4 py-2 text-xs text-muted backdrop-blur-md">
       <span>
         Showing {start}–{end} of {total}
       </span>
@@ -53,7 +52,7 @@ function Paginator({
         >
           Prev
         </button>
-        <span>
+        <span className="px-2 tabular-nums">
           Page {current} of {pages}
         </span>
         <button
@@ -110,6 +109,7 @@ export function ReviewTicketList() {
     items: filtered.filter((t) => ticketGroup(t) === group),
   })).filter((g) => g.items.length > 0);
   const activeCount = tickets.filter((t) => ticketGroup(t) !== 'completed').length;
+  const completedCount = tickets.length - activeCount;
   const hasFilters = query.trim() !== '' || groupFilter !== '' || priorityFilter !== '';
 
   const confirmDelete = async () => {
@@ -148,12 +148,16 @@ export function ReviewTicketList() {
 
   if (state.selectedTicket) {
     return (
-      <div>
+      <div className="flex flex-col gap-6">
         <button
+          type="button"
           onClick={() => dispatch({ type: 'CLEAR_SELECTED_TICKET' })}
-          className="mb-4 min-h-9 rounded-control px-2 text-sm font-medium text-brand hover:underline"
+          className="btn-secondary w-fit px-4"
         >
-          ← Back to list
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M19 12H5m6-6-6 6 6 6" />
+          </svg>
+          Back to list
         </button>
         <ReviewTicketDetail ticketId={state.selectedTicket.id} />
       </div>
@@ -192,27 +196,51 @@ export function ReviewTicketList() {
 
     if (group === 'completed') {
       return (
-        <section key={group} className="flex flex-col gap-3">
+        <section key={group} className="flex flex-col gap-4">
           <button
             type="button"
             aria-expanded={showCompleted}
             aria-controls="completed-ticket-list"
             aria-label={showCompleted ? 'Hide completed tickets' : 'Show completed tickets'}
             onClick={() => setShowCompleted((value) => !value)}
-            className="-ml-2 inline-flex w-fit items-center gap-2 rounded-control px-2 py-1 text-left hover:bg-white/5"
+            className={`glass-panel flex w-full items-center gap-4 px-4 py-4 text-left transition hover:border-line-strong hover:bg-surface/70 ${
+              showCompleted ? 'border-brand/30' : ''
+            }`}
           >
-            <span aria-hidden className="text-sm text-muted">
-              {showCompleted ? '▾' : '▸'}
+            <span
+              aria-hidden
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-line bg-page/60 text-muted"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className={`transition-transform ${showCompleted ? 'rotate-90' : ''}`}
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
             </span>
-            <h2 className={HEADING}>
-              {title} ({items.length})
-            </h2>
-            <span className="rounded-full border border-line px-2 py-0.5 text-[11px] font-medium text-body">
+            <span className="min-w-0 flex-1">
+              <h2 className={`${HEADING} text-ink`}>
+                {title} ({items.length})
+              </h2>
+              <span className="mt-1 block text-xs text-muted">
+                {showCompleted
+                  ? 'Completed pull requests are visible'
+                  : 'Completed pull requests are hidden'}
+              </span>
+            </span>
+            <span className="rounded-full border border-line bg-page/60 px-4 py-1 text-xs font-medium text-body">
               {showCompleted ? 'Hide' : 'Show'}
             </span>
           </button>
           {showCompleted && (
-            <div id="completed-ticket-list" className="flex flex-col gap-3">
+            <div id="completed-ticket-list" className="flex flex-col gap-4">
               {visible.map(renderTicket)}
               {paginator}
             </div>
@@ -222,51 +250,85 @@ export function ReviewTicketList() {
     }
 
     return (
-      <section key={group} className="flex flex-col gap-3">
-        <h2 className={HEADING}>
-          {title} ({items.length})
-        </h2>
-        {visible.map(renderTicket)}
+      <section key={group} className="flex flex-col gap-4">
+        <div className="flex items-center gap-4 px-1">
+          <h2 className={HEADING}>
+            {title} ({items.length})
+          </h2>
+        </div>
+        <div className="flex flex-col gap-4">{visible.map(renderTicket)}</div>
         {paginator}
       </section>
     );
   };
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="m-0 text-[28px] font-bold leading-tight tracking-tight text-ink">Review tickets</h1>
-          <p className="mt-1.5 text-sm text-muted">
+    <div className="flex min-w-0 flex-col gap-8">
+      <header className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+        <div className="max-w-2xl">
+          <p className="eyebrow mb-2">Review queue</p>
+          <h1 className="page-title m-0">Review tickets</h1>
+          <p className="mt-2 text-sm leading-6 text-muted">
             Paste a pull request, let the AI explain it, then review with confidence.
           </p>
         </div>
         {!isLoading && (
-          <span className="text-[13px] text-muted">
-            {activeCount} active · {tickets.length - activeCount} completed
-          </span>
+          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+            <div className="glass-panel flex flex-col gap-2 px-4 py-4">
+              <dt className="eyebrow">Active</dt>
+              <dd className="m-0 text-2xl font-semibold leading-none tabular-nums text-ink">{activeCount}</dd>
+            </div>
+            <div className="glass-panel flex flex-col gap-2 px-4 py-4">
+              <dt className="eyebrow">Completed</dt>
+              <dd className="m-0 text-2xl font-semibold leading-none tabular-nums text-ink">{completedCount}</dd>
+            </div>
+            <div className="glass-panel col-span-2 flex flex-col gap-2 px-4 py-4 sm:col-span-1">
+              <dt className="eyebrow">Total</dt>
+              <dd className="m-0 text-2xl font-semibold leading-none tabular-nums text-ink">{tickets.length}</dd>
+            </div>
+          </dl>
         )}
-      </div>
+      </header>
 
       <form
         onSubmit={handleCreateTicket}
         aria-label="Create a ticket"
-        className="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3 shadow-[0_1px_2px_rgba(0,0,0,0.3)] sm:flex-row sm:items-center sm:p-3.5"
+        className="glass-surface flex min-w-0 flex-col gap-4 p-4 sm:flex-row sm:items-center"
       >
-        <input
-          type="url"
-          aria-label="GitHub PR URL"
-          value={prUrl}
-          onChange={(e) => setPrUrl(e.target.value)}
-          placeholder="Paste a GitHub PR URL, e.g. https://github.com/owner/repo/pull/123"
-          className={`${FIELD} min-w-0 flex-1`}
-          disabled={creating}
-        />
+        <div className="relative min-w-0 flex-1">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-subtle"
+          >
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </svg>
+          <input
+            type="url"
+            aria-label="GitHub PR URL"
+            value={prUrl}
+            onChange={(e) => setPrUrl(e.target.value)}
+            placeholder="Paste a GitHub PR URL, e.g. https://github.com/owner/repo/pull/123"
+            className="field w-full pl-12 pr-4 font-mono sm:min-h-12"
+            disabled={creating}
+          />
+        </div>
         <button
           type="submit"
           disabled={creating || !prUrl.trim()}
-          className="min-h-11 rounded-control bg-brand px-5 text-sm font-semibold text-brand-ink hover:bg-brand-hover disabled:bg-line-strong sm:h-10 sm:min-h-10"
+          className="btn-primary min-h-12 px-8 sm:min-h-12"
         >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
+            <path d="M12 5v14M5 12h14" />
+          </svg>
           {creating ? 'Creating...' : 'Create Ticket'}
         </button>
       </form>
@@ -274,59 +336,78 @@ export function ReviewTicketList() {
       <div
         role="search"
         aria-label="Search and filter tickets"
-        className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-center"
+        className="glass-panel flex min-w-0 flex-col gap-4 p-4 lg:flex-row lg:items-center"
       >
-        <input
-          type="search"
-          aria-label="Search tickets"
-          placeholder="Search by title, repo, author, PR number, priority or status"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className={`${FIELD} min-w-0 flex-1`}
-        />
-        <select
-          aria-label="Filter by status"
-          value={groupFilter}
-          onChange={(e) => setGroupFilter(e.target.value)}
-          className={FIELD}
-        >
-          <option value="">All statuses</option>
-          {GROUP_ORDER.map((g) => (
-            <option key={g} value={g}>
-              {GROUP_TITLES[g]}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Filter by priority"
-          value={priorityFilter}
-          onChange={(e) => setPriorityFilter(e.target.value)}
-          className={FIELD}
-        >
-          <option value="">All priorities</option>
-          {PRIORITIES.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-        {hasFilters && (
-          <button
-            type="button"
-            onClick={() => {
-              setQuery('');
-              setGroupFilter('');
-              setPriorityFilter('');
-            }}
-            className="min-h-9 px-2 text-sm text-brand hover:underline"
+        <div className="relative min-w-0 flex-1">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-subtle"
           >
-            Clear filters
-          </button>
-        )}
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            type="search"
+            aria-label="Search tickets"
+            placeholder="Search by title, repo, author, PR number, priority or status"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="field w-full pl-12 pr-4"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          <select
+            aria-label="Filter by status"
+            value={groupFilter}
+            onChange={(e) => setGroupFilter(e.target.value)}
+            className={`${FIELD} sm:w-48`}
+          >
+            <option value="">All statuses</option>
+            {GROUP_ORDER.map((g) => (
+              <option key={g} value={g}>
+                {GROUP_TITLES[g]}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by priority"
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            className={`${FIELD} sm:w-40`}
+          >
+            <option value="">All priorities</option>
+            {PRIORITIES.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setGroupFilter('');
+                setPriorityFilter('');
+              }}
+              className="min-h-10 rounded-control px-4 text-sm font-medium text-brand transition hover:bg-brand/10"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
       </div>
 
       {!isLoading && tickets.length > 0 && (
-        <p role="status" aria-live="polite" className="m-0 text-[13px] text-muted">
+        <p role="status" aria-live="polite" className="m-0 px-1 text-xs text-muted">
           {hasFilters
             ? `${filtered.length} ${filtered.length === 1 ? 'ticket matches' : 'tickets match'} your search`
             : `${tickets.length} ${tickets.length === 1 ? 'ticket' : 'tickets'} total`}
@@ -334,7 +415,10 @@ export function ReviewTicketList() {
       )}
 
       {error && (
-        <div role="alert" className="break-words rounded-control border border-red-400/30 bg-st-attention-bg px-3 py-2 text-sm text-st-attention-fg">
+        <div
+          role="alert"
+          className="break-words rounded-panel border border-red-400/30 bg-st-attention-bg/80 px-4 py-4 text-sm text-st-attention-fg backdrop-blur-md"
+        >
           {error}
         </div>
       )}
@@ -342,32 +426,47 @@ export function ReviewTicketList() {
       {isLoading && (
         <>
           <span className="sr-only">Loading tickets...</span>
-          {[0, 1, 2].map((i) => (
-            <SkeletonCard key={i} />
-          ))}
+          <div className="flex flex-col gap-4">
+            {[0, 1, 2].map((i) => (
+              <SkeletonCard key={i} />
+            ))}
+          </div>
         </>
       )}
 
       {!isLoading && tickets.length === 0 && (
-        <div className="flex flex-col items-center gap-3 rounded-card border-2 border-dashed border-line-strong p-10 text-center text-sm text-muted">
+        <div className="glass-panel flex flex-col items-center gap-4 border-dashed px-8 py-16 text-center text-sm text-muted">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-page/50 text-muted">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
+              <path d="M8 8h8M8 12h8M8 16h5" />
+            </svg>
+          </span>
           No review tickets yet. Paste a PR URL above to get started!
         </div>
       )}
 
       {!isLoading && tickets.length > 0 && filtered.length === 0 && (
-        <div className="rounded-card border-2 border-dashed border-line-strong p-10 text-center text-sm text-muted">
+        <div className="glass-panel flex flex-col items-center gap-4 border-dashed px-8 py-16 text-center text-sm text-muted">
           No tickets match these filters.
         </div>
       )}
 
-      {grouped.map(({ group, items }) => renderGroup(group, items))}
+      <div className="flex flex-col gap-8">
+        {grouped.map(({ group, items }) => renderGroup(group, items))}
+      </div>
 
       {toDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div role="dialog" aria-label="Delete ticket" className="w-full max-w-md rounded-panel bg-surface p-6 shadow-xl">
-            <h2 className="m-0 text-lg font-semibold text-ink">Delete this ticket?</h2>
-            <p className="mt-2 text-sm text-body">
-              <strong>{toDelete.title || toDelete.pr_url}</strong> and all its analysis, findings and
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Delete ticket"
+            className="glass-surface w-full max-w-md p-6"
+          >
+            <h2 className="section-title m-0">Delete this ticket?</h2>
+            <p className="mt-2 text-sm leading-6 text-body">
+              <strong className="text-ink">{toDelete.title || toDelete.pr_url}</strong> and all its analysis, findings and
               draft comments will be permanently deleted. Comments already posted to GitHub stay there.
             </p>
             {deleteError && (
@@ -375,12 +474,12 @@ export function ReviewTicketList() {
                 {deleteError}
               </p>
             )}
-            <div className="mt-4 flex justify-end gap-2">
+            <div className="mt-6 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setToDelete(null)}
                 disabled={deleting}
-                className="min-h-10 rounded-control px-4 text-sm text-body hover:bg-white/5"
+                className="btn-secondary"
               >
                 Cancel
               </button>
@@ -388,7 +487,7 @@ export function ReviewTicketList() {
                 type="button"
                 onClick={confirmDelete}
                 disabled={deleting}
-                className="min-h-10 rounded-control bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:bg-st-attention-dot/30"
+                className="inline-flex min-h-10 items-center justify-center rounded-control bg-red-600 px-4 text-sm font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {deleting ? 'Deleting…' : 'Yes, delete'}
               </button>

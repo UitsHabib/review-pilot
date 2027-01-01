@@ -70,12 +70,12 @@ export function UsagePanel({ usage }: { usage: AIUsage | undefined }) {
   if (!usage || usage.calls.length === 0) return null;
 
   return (
-    <section aria-label="AI usage" className="rounded-lg border border-line">
+    <section aria-label="AI usage" className="rounded-card border border-line bg-page/40">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-3 px-4 py-2 text-left text-sm"
+        className="flex min-h-10 w-full items-center gap-4 px-4 py-2 text-left text-sm"
       >
         <span className="font-semibold text-ink">AI usage</span>
         <span className="flex-1 truncate text-body">{usageSummary(usage)}</span>

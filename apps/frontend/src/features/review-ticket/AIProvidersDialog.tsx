@@ -10,12 +10,9 @@ const KIND_LABELS: Record<AIProviderKind, string> = {
   custom: 'Other CLI (runs the command as typed)',
 };
 
-const INPUT =
-  'min-h-10 w-full rounded-control border border-line-strong bg-page/70 px-3 py-1.5 text-sm text-ink placeholder:text-subtle focus:border-link/70';
-const PRIMARY =
-  'min-h-9 rounded-control bg-brand px-3 py-1.5 text-sm font-semibold text-brand-ink hover:bg-brand-hover disabled:opacity-45';
-const SECONDARY =
-  'min-h-9 rounded-control border border-line-strong bg-surface/80 px-3 py-1.5 text-sm text-body hover:bg-white/[0.06] hover:text-ink';
+const INPUT = 'field w-full';
+const PRIMARY = 'btn-primary';
+const SECONDARY = 'btn-secondary min-h-8 px-4 text-xs';
 
 function parseEnv(text: string): Record<string, string> {
   const env: Record<string, string> = {};
@@ -64,7 +61,7 @@ function ProviderForm({
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-card border border-line p-3">
+    <form onSubmit={submit} className="glass-panel flex flex-col gap-4 p-4">
       <label className="block text-sm">
         <span className="mb-1 block font-medium">Name</span>
         <input className={INPUT} value={name} onChange={(e) => setName(e.target.value)} placeholder="Claude (personal)" required />
@@ -167,22 +164,22 @@ export function AIProvidersDialog({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-label="AI providers"
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-panel border border-line bg-surface p-6 shadow-2xl"
+        className="glass-surface max-h-[90vh] w-full max-w-2xl overflow-y-auto p-6"
       >
-        <div className="mb-4 flex items-start justify-between">
+        <div className="mb-6 flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-lg font-semibold text-ink">AI providers</h2>
+            <h2 className="section-title m-0">AI providers</h2>
             <p className="text-sm text-muted">Choose how each AI CLI is launched on this machine.</p>
           </div>
           <button type="button" onClick={onClose} className={SECONDARY}>
             Close
           </button>
         </div>
-        <ul className="space-y-2">
+        <ul className="flex flex-col gap-2">
           {providers.map((p) => {
             const result = results[p.key];
             return (
-              <li key={p.key} className="rounded-card border border-line p-3">
+              <li key={p.key} className="glass-panel flex flex-col gap-2 p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-medium text-ink">{p.name}</span>
                   <span className="rounded border border-line px-1 text-xs text-muted">{p.builtin ? 'built-in' : p.kind}</span>
@@ -217,7 +214,7 @@ export function AIProvidersDialog({ onClose }: { onClose: () => void }) {
           })}
         </ul>
         {error && <p className="mt-2 text-sm text-st-attention-fg">{error}</p>}
-        <div className="mt-4">
+        <div className="mt-6">
           {editing ? (
             <ProviderForm initial={editing === 'new' ? null : editing} onSaved={saved} onCancel={() => setEditing(null)} />
           ) : (

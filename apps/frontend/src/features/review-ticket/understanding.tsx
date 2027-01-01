@@ -102,7 +102,7 @@ function ExpectationItem({
           {open ? '▾' : '▸'}
         </span>
         <span
-          className={`px-1.5 py-0.5 rounded-full border text-[11px] font-bold leading-none whitespace-nowrap mt-0.5 ${badge.style}`}
+          className={`px-1.5 py-0.5 rounded-full border text-xs font-bold leading-none whitespace-nowrap mt-0.5 ${badge.style}`}
         >
           {badge.label}
         </span>
@@ -110,7 +110,7 @@ function ExpectationItem({
         {expectation.edited && <span className="text-xs text-subtle">(edited)</span>}
       </button>
       {open && hasDetail && (
-        <div className="ml-5 mt-2 space-y-2">
+        <div className="ml-5 mt-2 space-y-4">
           {expectation.note && <p className="text-sm text-body">{expectation.note}</p>}
           {expectation.evidence.length > 0 && (
             <ul aria-label="Evidence" className="flex flex-wrap gap-1.5">
@@ -209,8 +209,8 @@ function ExpectationEditor({
       .map((d) => ({ ...(d.id ? { id: d.id } : {}), text: d.text.trim() }));
 
   return (
-    <div className="space-y-2">
-      <ul className="space-y-2">
+    <div className="space-y-4">
+      <ul className="space-y-4">
         {drafts.map((d, i) => (
           <li key={d.key} className="flex items-center gap-2">
             <input
@@ -289,7 +289,7 @@ function BriefView({
           {brief.coverage_note ?? 'Analysed from the diff only'}
         </p>
       )}
-      <section aria-label="Why this PR exists" className="rounded-md border border-line bg-surface p-4 space-y-2">
+      <section aria-label="Why this PR exists" className="rounded-md border border-line bg-surface p-4 space-y-4">
         <h4 className={SUBHEADING}>Why this PR exists</h4>
         <p className="text-sm text-body">{brief.why}</p>
         <StatusBar brief={brief} />
@@ -303,7 +303,7 @@ function BriefView({
         title="Start here"
       />
 
-      <section aria-label="Expected behaviour" className="rounded-md border border-line bg-surface p-4 space-y-2">
+      <section aria-label="Expected behaviour" className="rounded-md border border-line bg-surface p-4 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h4 className={SUBHEADING}>Expected behaviour</h4>
           {!editing && (
@@ -333,7 +333,7 @@ function BriefView({
       </section>
 
       {brief.gaps.length > 0 && (
-        <section aria-label="Gaps and questions" className="rounded-md border border-line bg-surface p-4 space-y-2">
+        <section aria-label="Gaps and questions" className="rounded-md border border-line bg-surface p-4 space-y-4">
           <h4 className={SUBHEADING}>Gaps to raise</h4>
           <GapList gaps={brief.gaps} />
         </section>
@@ -350,7 +350,7 @@ function BriefView({
             {showAssumptions ? '▾' : '▸'} AI inferences ({brief.assumptions.length})
           </button>
           {showAssumptions && (
-            <div className="rounded-md bg-page/50 border border-line p-3 space-y-1">
+            <div className="rounded-md bg-page/50 border border-line p-4 space-y-1">
               <p className="text-xs text-subtle">Not stated in the PR. Discount as needed.</p>
               <BulletList items={brief.assumptions} label="Assumptions list" />
             </div>
@@ -552,7 +552,7 @@ export function UnderstandingSection({
       </div>
 
       {status === 'not_started' && !formOpen && !overLimit && (
-        <div className="space-y-2">
+        <div className="space-y-4">
           <p className="text-sm text-muted">
             Optional. The AI explains why this PR exists, checks the change against the expected
             behaviour, and suggests an order to read the files in.
@@ -564,7 +564,7 @@ export function UnderstandingSection({
       )}
 
       {failed && (
-        <div role="alert" className="bg-st-attention-bg border border-red-400/30 rounded-lg p-3 text-sm text-st-attention-fg">
+        <div role="alert" className="bg-st-attention-bg border border-red-400/30 rounded-lg p-4 text-sm text-st-attention-fg">
           {understandingErrorMessage(ticket.understanding_error)}
         </div>
       )}
@@ -579,7 +579,7 @@ export function UnderstandingSection({
       {confirmation}
 
       {active && (
-        <div className="space-y-2">
+        <div className="space-y-4">
           <p role="status" className="text-sm text-muted">
             Understanding the PR…
           </p>
@@ -605,7 +605,7 @@ export function UnderstandingSection({
       )}
 
       {!active && lines.length > 0 && status !== 'not_started' && (
-        <div className="space-y-2">
+        <div className="space-y-4">
           <button
             type="button"
             aria-expanded={showOutput}
@@ -664,7 +664,7 @@ export function ReviewPathPanel({
   };
 
   return (
-    <section aria-label={title} className="rounded-md border border-line bg-surface p-3 space-y-2">
+    <section aria-label={title} className="rounded-md border border-line bg-surface p-4 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <h4 className={SUBHEADING}>{title}</h4>
         <span className="text-xs font-bold text-body">
@@ -672,7 +672,7 @@ export function ReviewPathPanel({
         </span>
       </div>
       {error && <p className="text-xs text-st-attention-fg">{error}</p>}
-      <ol className="space-y-2">
+      <ol className="space-y-4">
         {[...steps]
           .sort((a, b) => a.position - b.position)
           .map((step, i) => {

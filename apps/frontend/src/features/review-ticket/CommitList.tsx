@@ -8,7 +8,7 @@ export function CommitList({ commits }: { commits: PRCommit[] }) {
   return (
     <ul className="divide-y divide-line border border-line rounded">
       {commits.map((commit) => (
-        <li key={commit.id} className="p-3 text-sm">
+        <li key={commit.id} className="p-4 text-sm">
           <p className="text-ink font-medium whitespace-pre-line">
             {commit.message.split('\n')[0]}
           </p>
