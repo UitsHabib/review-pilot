@@ -182,6 +182,51 @@ async def test_list_review_tickets(api: httpx.AsyncClient, workflow: MagicMock) 
     assert all("ingestion_status" in t for t in data)
 
 
+async def test_list_review_tickets_searches_filters_and_paginates(
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
+) -> None:
+    ids = []
+    for i, (title, author, priority) in enumerate(
+        [
+            ("Add billing", "alice", "P1"),
+            ("Search tickets", "bob", "P0"),
+            ("Fix search index", "carol", "P1"),
+        ],
+        start=1,
+    ):
+        data = await _create(
+            api, url=f"https://github.com/owner/repo/pull/{200 + i}", priority=priority
+        )
+        row = await async_db_session.get(ReviewTicket, UUID(data["id"]))
+        assert row is not None
+        row.title, row.author = title, author
+        ids.append(data["id"])
+    await async_db_session.commit()
+
+    async def listed(**params: Any) -> list[dict[str, Any]]:
+        response = await api.get("/review-tickets", params=params)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert {t["title"] for t in await listed(q="billing")} == {"Add billing"}
+    assert {t["title"] for t in await listed(q="SEARCH")} == {
+        "Search tickets",
+        "Fix search index",
+    }
+    assert {t["title"] for t in await listed(q="bob")} == {"Search tickets"}
+    assert {t["title"] for t in await listed(q="203")} == {"Fix search index"}
+    assert {t["title"] for t in await listed(priority="P1")} == {
+        "Add billing",
+        "Fix search index",
+    }
+
+    first = await listed(limit=2, offset=0)
+    second = await listed(limit=2, offset=2)
+    assert len(first) == 2 and len(second) == 1
+    assert {t["id"] for t in first + second} == set(ids)
+    assert (await api.get("/review-tickets", params={"priority": "P9"})).status_code == 422
+
+
 async def test_files_list_and_diff(
     api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:

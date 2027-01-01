@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useReviewTickets } from '../../hooks/useReviewTickets';
 import { useReview } from '../../context/ReviewContext';
 import { apiClient } from '../../services/api';
@@ -12,6 +12,63 @@ const HEADING = 'm-0 text-xs font-semibold uppercase tracking-[0.08em] text-mute
 const FIELD =
   'min-h-11 rounded-control border border-line-strong bg-surface px-2.5 text-sm text-ink sm:h-10 sm:min-h-10';
 const GROUP_ORDER: TicketGroup[] = ['attention', 'running', 'open', 'completed'];
+const PAGE_SIZE = 10;
+const INITIAL_PAGES: Record<TicketGroup, number> = {
+  attention: 1,
+  running: 1,
+  open: 1,
+  completed: 1,
+};
+const PAGE_BUTTON =
+  'min-h-8 rounded-control border border-line-strong bg-surface/80 px-2.5 text-xs text-body hover:bg-white/5 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40';
+
+function Paginator({
+  group,
+  page,
+  total,
+  onPage,
+}: {
+  group: TicketGroup;
+  page: number;
+  total: number;
+  onPage: (page: number) => void;
+}) {
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const start = total === 0 ? 0 : (current - 1) * PAGE_SIZE + 1;
+  const end = Math.min(current * PAGE_SIZE, total);
+  const label = GROUP_TITLES[group];
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+      <span>
+        Showing {start}–{end} of {total}
+      </span>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          aria-label={`Previous page of ${label}`}
+          disabled={current <= 1}
+          onClick={() => onPage(current - 1)}
+          className={PAGE_BUTTON}
+        >
+          Prev
+        </button>
+        <span>
+          Page {current} of {pages}
+        </span>
+        <button
+          type="button"
+          aria-label={`Next page of ${label}`}
+          disabled={current >= pages}
+          onClick={() => onPage(current + 1)}
+          className={PAGE_BUTTON}
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export function ReviewTicketList() {
   const { tickets, isLoading, error, mutate } = useReviewTickets();
@@ -21,9 +78,19 @@ export function ReviewTicketList() {
   const [query, setQuery] = useState('');
   const [groupFilter, setGroupFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
+  const [showCompleted, setShowCompleted] = useState(false);
+  const [pages, setPages] = useState<Record<TicketGroup, number>>({ ...INITIAL_PAGES });
   const [toDelete, setToDelete] = useState<ReviewTicket | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPages({ ...INITIAL_PAGES });
+  }, [query, groupFilter, priorityFilter]);
+
+  useEffect(() => {
+    if (groupFilter === 'completed') setShowCompleted(true);
+  }, [groupFilter]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -31,7 +98,7 @@ export function ReviewTicketList() {
       if (groupFilter && ticketGroup(t) !== groupFilter) return false;
       if (priorityFilter && t.priority !== priorityFilter) return false;
       if (!q) return true;
-      return [t.title, t.repository, t.author, t.pr_url, String(t.github_pr_id)]
+      return [t.title, t.repository, t.author, t.pr_url, String(t.github_pr_id), t.priority, t.status]
         .join(' ')
         .toLowerCase()
         .includes(q);
@@ -93,6 +160,78 @@ export function ReviewTicketList() {
     );
   }
 
+  const renderTicket = (ticket: ReviewTicket) => (
+    <TicketCard
+      key={ticket.id}
+      ticket={ticket}
+      onOpen={() => dispatch({ type: 'SELECT_TICKET', payload: ticket })}
+      onDelete={() => {
+        setDeleteError(null);
+        setToDelete(ticket);
+      }}
+      onPriority={async (priority) => {
+        await apiClient.updateTicketPriority(ticket.id, priority);
+        await mutate();
+      }}
+    />
+  );
+
+  const renderGroup = (group: TicketGroup, items: ReviewTicket[]) => {
+    const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+    const page = Math.min(pages[group], pageCount);
+    const visible = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+    const title = GROUP_TITLES[group];
+    const paginator = (
+      <Paginator
+        group={group}
+        page={page}
+        total={items.length}
+        onPage={(next) => setPages((prev) => ({ ...prev, [group]: next }))}
+      />
+    );
+
+    if (group === 'completed') {
+      return (
+        <section key={group} className="flex flex-col gap-3">
+          <button
+            type="button"
+            aria-expanded={showCompleted}
+            aria-controls="completed-ticket-list"
+            aria-label={showCompleted ? 'Hide completed tickets' : 'Show completed tickets'}
+            onClick={() => setShowCompleted((value) => !value)}
+            className="-ml-2 inline-flex w-fit items-center gap-2 rounded-control px-2 py-1 text-left hover:bg-white/5"
+          >
+            <span aria-hidden className="text-sm text-muted">
+              {showCompleted ? '▾' : '▸'}
+            </span>
+            <h2 className={HEADING}>
+              {title} ({items.length})
+            </h2>
+            <span className="rounded-full border border-line px-2 py-0.5 text-[11px] font-medium text-body">
+              {showCompleted ? 'Hide' : 'Show'}
+            </span>
+          </button>
+          {showCompleted && (
+            <div id="completed-ticket-list" className="flex flex-col gap-3">
+              {visible.map(renderTicket)}
+              {paginator}
+            </div>
+          )}
+        </section>
+      );
+    }
+
+    return (
+      <section key={group} className="flex flex-col gap-3">
+        <h2 className={HEADING}>
+          {title} ({items.length})
+        </h2>
+        {visible.map(renderTicket)}
+        {paginator}
+      </section>
+    );
+  };
+
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -132,11 +271,15 @@ export function ReviewTicketList() {
         </button>
       </form>
 
-      <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-center">
+      <div
+        role="search"
+        aria-label="Search and filter tickets"
+        className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-center"
+      >
         <input
           type="search"
           aria-label="Search tickets"
-          placeholder="Search by title, repo, author or PR number"
+          placeholder="Search by title, repo, author, PR number, priority or status"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           className={`${FIELD} min-w-0 flex-1`}
@@ -182,6 +325,14 @@ export function ReviewTicketList() {
         )}
       </div>
 
+      {!isLoading && tickets.length > 0 && (
+        <p role="status" aria-live="polite" className="m-0 text-[13px] text-muted">
+          {hasFilters
+            ? `${filtered.length} ${filtered.length === 1 ? 'ticket matches' : 'tickets match'} your search`
+            : `${tickets.length} ${tickets.length === 1 ? 'ticket' : 'tickets'} total`}
+        </p>
+      )}
+
       {error && (
         <div role="alert" className="break-words rounded-control border border-red-400/30 bg-st-attention-bg px-3 py-2 text-sm text-st-attention-fg">
           {error}
@@ -209,28 +360,7 @@ export function ReviewTicketList() {
         </div>
       )}
 
-      {grouped.map(({ group, items }) => (
-        <section key={group} className="flex flex-col gap-3">
-          <h2 className={HEADING}>
-            {GROUP_TITLES[group]} ({items.length})
-          </h2>
-          {items.map((ticket) => (
-            <TicketCard
-              key={ticket.id}
-              ticket={ticket}
-              onOpen={() => dispatch({ type: 'SELECT_TICKET', payload: ticket })}
-              onDelete={() => {
-                setDeleteError(null);
-                setToDelete(ticket);
-              }}
-              onPriority={async (priority) => {
-                await apiClient.updateTicketPriority(ticket.id, priority);
-                await mutate();
-              }}
-            />
-          ))}
-        </section>
-      ))}
+      {grouped.map(({ group, items }) => renderGroup(group, items))}
 
       {toDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">

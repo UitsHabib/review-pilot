@@ -110,6 +110,70 @@ describe('ReviewTicketList', () => {
     await screen.findByText('Add feature');
     expect(screen.queryByTestId('ingestion-badge')).toBeNull();
   });
+
+  it('collapses completed tickets by default and shows them after expanding', async () => {
+    listReviewTickets.mockResolvedValue([
+      makeTicket({ id: 'active', title: 'Active PR', status: 'understanding' }),
+      makeTicket({ id: 'done', title: 'Completed PR', status: 'completed' }),
+    ]);
+    renderList();
+
+    await screen.findByText('Active PR');
+    expect(screen.queryByText('Completed PR')).toBeNull();
+    expect(screen.getByText('Completed (1)')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show completed tickets' }));
+    expect(await screen.findByText('Completed PR')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide completed tickets' }));
+    expect(screen.queryByText('Completed PR')).toBeNull();
+  });
+
+  it('searches across active and completed tickets and reports matches', async () => {
+    listReviewTickets.mockResolvedValue([
+      makeTicket({ id: 'active', title: 'Billing change', status: 'understanding' }),
+      makeTicket({ id: 'done', title: 'Search feature', status: 'completed' }),
+    ]);
+    renderList();
+
+    await screen.findByText('Billing change');
+    fireEvent.change(screen.getByLabelText('Search tickets'), {
+      target: { value: 'search' },
+    });
+
+    expect(screen.queryByText('Billing change')).toBeNull();
+    expect(screen.getByText('1 ticket matches your search')).toBeDefined();
+    expect(screen.queryByText('Search feature')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show completed tickets' }));
+    expect(await screen.findByText('Search feature')).toBeDefined();
+  });
+
+  it('paginates ticket groups and resets to page 1 when searching', async () => {
+    listReviewTickets.mockResolvedValue(
+      Array.from({ length: 12 }, (_, i) =>
+        makeTicket({ id: `t${i}`, title: `Ticket ${i}`, status: 'understanding' })
+      )
+    );
+    renderList();
+
+    await screen.findByText('Ticket 0');
+    expect(screen.queryByText('Ticket 11')).toBeNull();
+    expect(screen.getByText('Page 1 of 2')).toBeDefined();
+    expect(screen.getByText('Showing 1–10 of 12')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page of Ready for review' }));
+    expect(await screen.findByText('Ticket 11')).toBeDefined();
+    expect(screen.queryByText('Ticket 0')).toBeNull();
+    expect(screen.getByText('Showing 11–12 of 12')).toBeDefined();
+
+    fireEvent.change(screen.getByLabelText('Search tickets'), {
+      target: { value: 'Ticket 1' },
+    });
+    expect(screen.getByText('Page 1 of 1')).toBeDefined();
+    expect(screen.queryByText('Ticket 0')).toBeNull();
+    expect(screen.getByText('Ticket 10')).toBeDefined();
+  });
 });
 
 describe('listPollInterval', () => {
