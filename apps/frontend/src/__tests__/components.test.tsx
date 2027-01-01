@@ -9,7 +9,13 @@ import { apiClient } from '../services/api';
 import { makeTicket } from './fixtures';
 
 vi.mock('../services/api', () => ({
-  apiClient: { listReviewTickets: vi.fn(), createReviewTicket: vi.fn(), deleteReviewTicket: vi.fn(), updateTicketPriority: vi.fn() },
+  apiClient: {
+    listReviewTickets: vi.fn(),
+    createReviewTicket: vi.fn(),
+    deleteReviewTicket: vi.fn(),
+    updateTicketPriority: vi.fn(),
+    listAiProviders: vi.fn(),
+  },
 }));
 
 const listReviewTickets = vi.mocked(apiClient.listReviewTickets);
@@ -35,6 +41,21 @@ describe('Header Component', () => {
     const { container } = render(<Header />);
     expect(container).toBeDefined();
     expect(container.querySelector('header')).toBeDefined();
+  });
+
+  it('renders the AI providers dialog in a body portal so it is not clipped by the sticky header', async () => {
+    vi.mocked(apiClient.listAiProviders).mockResolvedValue([
+      { key: 'claude', name: 'Claude', kind: 'claude', command: 'claude', env: {}, builtin: true, available: true },
+      { key: 'copilot', name: 'Copilot', kind: 'copilot', command: 'copilot', env: {}, builtin: true, available: true },
+    ]);
+    const { container } = render(<Header />);
+    fireEvent.click(screen.getByRole('button', { name: 'AI providers' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'AI providers' });
+    expect(dialog).toBeDefined();
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(dialog.contains(screen.getByText('Claude'))).toBe(true);
+    expect(dialog.contains(screen.getByText('Copilot'))).toBe(true);
   });
 });
 
