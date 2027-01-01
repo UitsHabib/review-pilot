@@ -46,20 +46,11 @@ result = await subprocess_manager.run_command(
 # claude CLI uses authenticated API key from secure storage
 ```
 
-### Database Credentials
+### Database
 
-**Configuration**:
-```bash
-# .env.local (NEVER commit)
-DATABASE_URL=postgresql://user:password@localhost:5432/review_pilot
-```
-
-**Security**:
-- .gitignore prevents committing .env.local
-- .env.example shows template without secrets
-- Pydantic Settings validates on startup
-- Connection pooling limits connection count
-- Credentials only in backend process memory
+ReviewPilot uses a local SQLite database in the per-user data directory
+(`~/Library/Application Support/ReviewPilot/reviewpilot.db` on macOS) and requires no database credentials.
+Override the path with `RP_DATABASE_URL` in `backend/.env.local` if needed; `.gitignore` prevents committing it.
 
 ### Frontend - No Secrets
 
@@ -145,7 +136,7 @@ app.add_middleware(
 ```
 
 **Protection**:
-- Frontend (Vite) on 5173 only
+- Frontend (Vite) on 5173 only; the packaged desktop shell binds the backend to a random loopback port
 - Production deploys must update this
 - Prevents CSRF from other origins
 - Do not use `allow_origins=["*"]` in production
@@ -190,13 +181,13 @@ async def create_ticket(ticket: ReviewTicketCreate):
 ```python
 class Settings(BaseSettings):
     database_url: str  # Required
-    temporal_host: str  # Required
+
     
     def __init__(self, **data):
         super().__init__(**data)
         self._validate_required_vars()
 
-# If DATABASE_URL is missing or empty:
+# If a required setting is missing or empty:
 # → Exception raised at app startup
 # → Fail-fast with clear error message
 ```
@@ -254,7 +245,7 @@ fetch("https://api.example.com/health")  # Required for prod
 ### At Rest
 
 **Database Encryption** (future):
-- Enable PostgreSQL encryption at rest
+- Use full-disk encryption (FileVault) to protect the local SQLite database at rest
 - Encrypt sensitive columns (future with more sensitive data)
 - Use TDE for disk-level encryption
 
@@ -412,6 +403,6 @@ For Phase 2+:
 
 - [OWASP Top 10](https://owasp.org/www-project-top-ten/)
 - [FastAPI Security](https://fastapi.tiangolo.com/advanced/security/)
-- [SQLAlchemy Security](https://docs.sqlalchemy.org/en/20/dialects/postgresql.html)
+- [SQLAlchemy Security](https://docs.sqlalchemy.org/en/20/)
 - [React Security](https://react.dev/learn#avoiding-an-xss-attack)
 - [GitHub Security Best Practices](https://github.com/security)

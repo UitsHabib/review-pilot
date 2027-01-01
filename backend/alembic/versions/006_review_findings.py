@@ -7,7 +7,6 @@ Create Date: 2026-12-11 18:00:00.000000
 """
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 revision = "006"
 down_revision = "005"
@@ -18,7 +17,9 @@ ANALYSIS_VALUES = ("not_started", "pending", "running", "completed", "partial", 
 
 
 def upgrade() -> None:
-    status = postgresql.ENUM(*ANALYSIS_VALUES, name="analysisstatus", create_type=False)
+    status = sa.Enum(
+        *ANALYSIS_VALUES, name="analysisstatus", native_enum=False, create_constraint=False
+    )
     op.add_column(
         "review_tickets",
         sa.Column("findings_status", status, nullable=False, server_default="not_started"),
@@ -29,8 +30,8 @@ def upgrade() -> None:
 
     op.create_table(
         "review_findings",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("ticket_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("id", sa.Uuid(as_uuid=True), primary_key=True),
+        sa.Column("ticket_id", sa.Uuid(as_uuid=True), nullable=False),
         sa.Column("position", sa.Integer(), nullable=False),
         sa.Column("severity", sa.String(16), nullable=False),
         sa.Column("category", sa.String(16), nullable=False),
@@ -51,5 +52,11 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_index("ix_review_findings_ticket_id", table_name="review_findings")
     op.drop_table("review_findings")
-    for column in ("findings_mode", "findings_workflow_id", "findings_error", "findings_status"):
-        op.drop_column("review_tickets", column)
+    with op.batch_alter_table("review_tickets") as batch:
+        for column in (
+            "findings_mode",
+            "findings_workflow_id",
+            "findings_error",
+            "findings_status",
+        ):
+            batch.drop_column(column)

@@ -112,7 +112,7 @@ export function ReviewTicketList() {
       <form
         onSubmit={handleCreateTicket}
         aria-label="Create a ticket"
-        className="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3 shadow-[0_1px_2px_rgba(14,21,37,.04)] sm:flex-row sm:items-center sm:p-3.5"
+        className="flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3 shadow-[0_1px_2px_rgba(0,0,0,0.3)] sm:flex-row sm:items-center sm:p-3.5"
       >
         <input
           type="url"
@@ -126,7 +126,7 @@ export function ReviewTicketList() {
         <button
           type="submit"
           disabled={creating || !prUrl.trim()}
-          className="min-h-11 rounded-control bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-hover disabled:bg-slate-300 sm:h-10 sm:min-h-10"
+          className="min-h-11 rounded-control bg-brand px-5 text-sm font-semibold text-brand-ink hover:bg-brand-hover disabled:bg-line-strong sm:h-10 sm:min-h-10"
         >
           {creating ? 'Creating...' : 'Create Ticket'}
         </button>
@@ -183,7 +183,7 @@ export function ReviewTicketList() {
       </div>
 
       {error && (
-        <div role="alert" className="break-words rounded-control border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div role="alert" className="break-words rounded-control border border-red-400/30 bg-st-attention-bg px-3 py-2 text-sm text-st-attention-fg">
           {error}
         </div>
       )}
@@ -198,13 +198,13 @@ export function ReviewTicketList() {
       )}
 
       {!isLoading && tickets.length === 0 && (
-        <div className="flex flex-col items-center gap-3 rounded-card border-2 border-dashed border-slate-300 p-10 text-center text-sm text-muted">
+        <div className="flex flex-col items-center gap-3 rounded-card border-2 border-dashed border-line-strong p-10 text-center text-sm text-muted">
           No review tickets yet. Paste a PR URL above to get started!
         </div>
       )}
 
       {!isLoading && tickets.length > 0 && filtered.length === 0 && (
-        <div className="rounded-card border-2 border-dashed border-slate-300 p-10 text-center text-sm text-muted">
+        <div className="rounded-card border-2 border-dashed border-line-strong p-10 text-center text-sm text-muted">
           No tickets match these filters.
         </div>
       )}
@@ -233,15 +233,15 @@ export function ReviewTicketList() {
       ))}
 
       {toDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4">
-          <div role="dialog" aria-label="Delete ticket" className="w-full max-w-md rounded-panel bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div role="dialog" aria-label="Delete ticket" className="w-full max-w-md rounded-panel bg-surface p-6 shadow-xl">
             <h2 className="m-0 text-lg font-semibold text-ink">Delete this ticket?</h2>
             <p className="mt-2 text-sm text-body">
               <strong>{toDelete.title || toDelete.pr_url}</strong> and all its analysis, findings and
               draft comments will be permanently deleted. Comments already posted to GitHub stay there.
             </p>
             {deleteError && (
-              <p role="alert" className="mt-2 text-sm text-red-700">
+              <p role="alert" className="mt-2 text-sm text-st-attention-fg">
                 {deleteError}
               </p>
             )}
@@ -250,7 +250,7 @@ export function ReviewTicketList() {
                 type="button"
                 onClick={() => setToDelete(null)}
                 disabled={deleting}
-                className="min-h-10 rounded-control px-4 text-sm text-body hover:bg-slate-100"
+                className="min-h-10 rounded-control px-4 text-sm text-body hover:bg-white/5"
               >
                 Cancel
               </button>
@@ -258,7 +258,7 @@ export function ReviewTicketList() {
                 type="button"
                 onClick={confirmDelete}
                 disabled={deleting}
-                className="min-h-10 rounded-control bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:bg-red-300"
+                className="min-h-10 rounded-control bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:bg-st-attention-dot/30"
               >
                 {deleting ? 'Deleting…' : 'Yes, delete'}
               </button>

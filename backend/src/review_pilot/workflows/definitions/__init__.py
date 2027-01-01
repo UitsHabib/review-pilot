@@ -1,35 +1,35 @@
 from review_pilot.workflows.definitions.file_analysis import (
     FileAnalysisInput,
     FileAnalysisResult,
-    FileAnalysisWorkflow,
+    run_file_analysis,
 )
 from review_pilot.workflows.definitions.pr_analysis import (
     PRAnalysisInput,
-    PRAnalysisWorkflow,
     PRAnalysisResult,
+    run_pr_analysis,
 )
 from review_pilot.workflows.definitions.understanding import (
     UnderstandingInput,
     UnderstandingResult,
-    UnderstandingWorkflow,
+    run_understanding,
 )
 from review_pilot.workflows.definitions.findings import (
     FindingsInput,
     FindingsResult,
-    FindingsWorkflow,
+    run_findings,
 )
 
 __all__ = [
     "FindingsInput",
     "FindingsResult",
-    "FindingsWorkflow",
+    "run_findings",
     "UnderstandingInput",
     "UnderstandingResult",
-    "UnderstandingWorkflow",
+    "run_understanding",
     "FileAnalysisInput",
     "FileAnalysisResult",
-    "FileAnalysisWorkflow",
+    "run_file_analysis",
     "PRAnalysisInput",
-    "PRAnalysisWorkflow",
     "PRAnalysisResult",
+    "run_pr_analysis",
 ]

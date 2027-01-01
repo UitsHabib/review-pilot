@@ -1,257 +1,83 @@
 # Database Schema and Migrations
 
-## Schema Overview
+## Overview
 
-ReviewPilot uses PostgreSQL 15 with four core tables:
+ReviewPilot stores data in SQLite (async SQLAlchemy via `aiosqlite`).
+
+- macOS: `~/Library/Application Support/ReviewPilot/reviewpilot.db`
+- other: `~/.local/share/reviewpilot/reviewpilot.db`
+- override: `RP_DATABASE_URL=sqlite+aiosqlite:////absolute/path/reviewpilot.db`
+
+The SQLite engine enables `PRAGMA foreign_keys=ON`, WAL journal mode, `busy_timeout=5000` and `synchronous=NORMAL`.
+
+## Tables
 
 ### review_tickets
-Main entity representing a GitHub PR review request.
-
-| Column | Type | Constraints | Purpose |
-|--------|------|-----------|---------|
-| id | UUID | PK | Unique identifier |
-| pr_url | VARCHAR | NOT NULL, INDEX | GitHub PR URL (unique lookup) |
-| github_pr_id | INTEGER | NOT NULL | GitHub PR number |
-| repository | VARCHAR | NOT NULL | Repo owner/name |
-| title | VARCHAR | NOT NULL | PR title (auto-fetched) |
-| author | VARCHAR | NOT NULL | PR author (auto-fetched) |
-| status | ENUM | NOT NULL, INDEX | Current state (not-started, understanding, reviewing, waiting, completed) |
-| priority | ENUM | NOT NULL | Priority level (urgent, high, standard, low) |
-| created_at | TIMESTAMP | NOT NULL | Creation time |
-| started_at | TIMESTAMP | NULL | When review started |
-| completed_at | TIMESTAMP | NULL | When review completed |
-
-Indexes:
-- pr_url (fast lookup by URL)
-- status (filtering by state)
+| Column | Purpose |
+|--------|---------|
+| id | UUID primary key |
+| pr_url / github_pr_id / repository / title / author | PR identity and metadata |
+| status | not-started, understanding, reviewing, waiting, completed |
+| priority | P0–P4 |
+| ingestion_status / ingestion_error | PR import pipeline state |
+| analysis_status / analysis_error / analysis_summary / analysis_areas | AI file analysis state |
+| understanding_status / understanding_error / understanding_brief | PR understanding state |
+| findings_status / findings_error / findings_mode | AI review findings state |
+| *_head_sha | PR head each run was produced against |
+| created_at / started_at / completed_at | timestamps |
 
 ### file_reviews
-Per-file analysis results.
+Per-file diff and analysis results (`ticket_id` FK cascade, unique `(ticket_id, file_path)`): file_path, status,
+risk_score, importance, reviewed_at, change_type, additions, deletions, previous_path, diff, diff_truncated,
+rationale, role, contribution, analysis_status, analysis_error.
 
-| Column | Type | Constraints | Purpose |
-|--------|------|-----------|---------|
-| id | UUID | PK | Unique identifier |
-| ticket_id | UUID | FK → review_tickets, INDEX | Parent ticket |
-| file_path | VARCHAR | NOT NULL | Relative path in repo |
-| status | ENUM | NOT NULL, INDEX | Review state (not-reviewed, reviewed, needs-attention, skipped) |
-| risk_score | FLOAT | NOT NULL | Risk assessment (0.0-1.0) |
-| importance | ENUM | NOT NULL | Business impact (critical, high, medium, low) |
-| reviewed_at | TIMESTAMP | NULL | When analysis completed |
+### Other tables
+- `pr_commits`: commits of each ticket (unique `(ticket_id, sha)`)
+- `analysis_logs`: live pipeline output lines per ticket
+- `review_findings`: AI findings pinned to file/line ranges
+- `review_steps`: suggested reading order
+- `review_comments`: draft comments and GitHub posting state
+- `ai_conversations`, `ai_providers`, `ai_usage`: AI chat/provider config and usage accounting
+- `repository_settings`: remembered local clone paths
+- `workflow_executions`: ingestion execution records
 
-Indexes:
-- ticket_id (fetch files by ticket)
-- status (filter by review state)
+All ticket-owned tables cascade on ticket delete (SQLite foreign keys enabled). Timestamps are naive UTC.
 
-Relationships:
-- FK: review_tickets (CASCADE DELETE)
+## Migrations
 
-### ai_conversations
-Chat history and analysis messages.
-
-| Column | Type | Constraints | Purpose |
-|--------|------|-----------|---------|
-| id | UUID | PK | Unique identifier |
-| ticket_id | UUID | FK → review_tickets, INDEX | Parent ticket |
-| file_id | UUID | FK → file_reviews, NULL, INDEX | Specific file or ticket-level |
-| created_at | TIMESTAMP | NOT NULL | Message creation |
-| updated_at | TIMESTAMP | NOT NULL | Last update |
-
-Indexes:
-- ticket_id (fetch conversations by ticket)
-- file_id (fetch file-specific conversations)
-
-Relationships:
-- FK: review_tickets (CASCADE DELETE)
-- FK: file_reviews (SET NULL if file deleted)
-
-### workflow_executions
-Temporal workflow tracking.
-
-| Column | Type | Constraints | Purpose |
-|--------|------|-----------|---------|
-| id | UUID | PK | Unique identifier |
-| ticket_id | UUID | FK → review_tickets, NOT NULL | Parent ticket |
-| workflow_id | VARCHAR | NOT NULL, INDEX | Temporal workflow ID |
-| run_id | VARCHAR | NULL | Temporal run ID |
-| workflow_type | VARCHAR | NOT NULL | Workflow name (pr_analysis, etc.) |
-| status | VARCHAR | NOT NULL | Current state (RUNNING, COMPLETED, FAILED, etc.) |
-| created_at | TIMESTAMP | NOT NULL | Creation time |
-| updated_at | TIMESTAMP | NOT NULL | Last update |
-
-Indexes:
-- workflow_id (lookup by Temporal ID)
-
-Relationships:
-- FK: review_tickets (CASCADE DELETE)
-
-## Migration Workflow
-
-### Creating Migrations
-
-1. **Modify model** in `backend/src/review_pilot/models/`:
-   ```python
-   class ReviewTicket(Base):
-       new_column = Column(String, nullable=False)
-   ```
-
-2. **Generate migration**:
-   ```bash
-   cd backend
-   uv run alembic revision --autogenerate -m "add new_column to review_tickets"
-   ```
-
-3. **Review generated migration** in `alembic/versions/`:
-   - Verify column types and constraints
-   - Add custom SQL if needed (e.g., data backfill)
-   - Ensure it's idempotent (safe to re-run)
-
-4. **Apply migration**:
-   ```bash
-   uv run alembic upgrade head
-   ```
-
-5. **Verify schema**:
-   ```bash
-   psql postgresql://user:password@localhost:5432/review_pilot -c "\dt"
-   ```
-
-### Rollback Migrations
+Alembic revisions live in `backend/alembic/versions/` and are written to work on SQLite.
 
 ```bash
-# Rollback one migration
-uv run alembic downgrade -1
-
-# Rollback to base (empty schema)
-uv run alembic downgrade base
-
-# Check current revision
-uv run alembic current
+cd backend
+uv run alembic upgrade head
+uv run alembic revision --autogenerate -m "describe change"
 ```
 
-## Test Database Isolation
+Migrations also run in-process on backend startup (`review_pilot.migrate.run_migrations`).
 
-Backend tests use in-memory SQLite for speed:
+## Testing
 
-```python
-# In conftest.py
-@pytest.fixture
-async def async_engine():
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    # Fresh schema for each test
-```
+Backend tests use an in-memory SQLite database created from the SQLAlchemy models (`tests/conftest.py`), so no
+external services are needed. `tests/db/` checks the schema and migration helpers.
 
-Each test gets:
-- Isolated database (no state leakage)
-- Full schema created from models
-- Fast execution (in-memory)
-- No production data risk
+## Migrating from PostgreSQL
 
-## Querying the Database
-
-### Using SQLAlchemy ORM (Recommended)
-
-```python
-from review_pilot.repositories import ReviewTicketRepository
-
-repo = ReviewTicketRepository(db_session)
-
-# Get single ticket
-ticket = await repo.get_by_id(ticket_id)
-ticket = await repo.get_by_pr_url("https://github.com/owner/repo/pull/123")
-
-# List all tickets
-tickets = await repo.list_all(skip=0, limit=100)
-
-# Filter by status
-reviewing = await repo.get_all_by_status("reviewing")
-```
-
-### Direct Database Access
+If you have data from the earlier PostgreSQL/Temporal version, copy it into a fresh SQLite database:
 
 ```bash
-psql postgresql://user:password@localhost:5432/review_pilot
-
-# View tables
-\dt
-
-# View schema
-\d review_tickets
-
-# Query
-SELECT * FROM review_tickets WHERE status = 'completed';
-SELECT * FROM file_reviews WHERE ticket_id = '<uuid>';
+cd backend
+RP_SOURCE_DATABASE_URL=postgresql+psycopg://user:password@127.0.0.1:54330/review_pilot \
+  uv run --with 'psycopg[binary]' python scripts/migrate_from_postgres.py
 ```
 
-## Performance Tuning
-
-### Current Indexes
-- `review_tickets.pr_url` - fast PR lookup
-- `review_tickets.status` - fast filtering
-- `file_reviews.ticket_id` - fast file fetch
-- `file_reviews.status` - fast file filtering
-- `ai_conversations.ticket_id` - fast conversation fetch
-- `ai_conversations.file_id` - fast file conversation fetch
-- `workflow_executions.workflow_id` - fast workflow lookup
-
-### Future Optimization
-- Composite indexes for multi-column filters
-- Partitioning by date if table grows large
-- Materialized views for common queries
-- Read replicas for scaling reads
-
-## Data Consistency
-
-### Foreign Keys
-- CASCADE DELETE: file_reviews, ai_conversations, workflow_executions
-  - Deleting a ticket deletes all related records
-- SET NULL: ai_conversations.file_id
-  - Deleting a file keeps conversations but clears file_id
-
-### Timestamps
-- `created_at` - immutable, set once at creation
-- `updated_at` - mutable, updated on changes (future)
-- `reviewed_at` - nullable, set when review completes
+The script copies every row preserving ids, then verifies every table matches row-for-row.
 
 ## Backups
 
-### Export Schema
+Stop the app and copy the SQLite file:
+
 ```bash
-pg_dump --schema-only postgresql://user:password@localhost:5432/review_pilot > schema.sql
+cp ~/Library/Application\ Support/ReviewPilot/reviewpilot.db ~/Desktop/reviewpilot-backup.db
 ```
 
-### Export Data
-```bash
-pg_dump postgresql://user:password@localhost:5432/review_pilot > backup.sql
-```
-
-### Restore
-```bash
-psql postgresql://user:password@localhost:5432/review_pilot < backup.sql
-```
-
-## Migration Patterns
-
-### Add Column
-```python
-# In migration file
-op.add_column('table_name', sa.Column('new_col', sa.String(), nullable=True))
-```
-
-### Drop Column
-```python
-# Requires downtime, use with care
-op.drop_column('table_name', 'column_to_drop')
-```
-
-### Add Index
-```python
-op.create_index('ix_table_column', 'table_name', ['column'])
-```
-
-### Add Constraint
-```python
-op.create_check_constraint('check_risk_score', 'file_reviews',
-    'risk_score >= 0.0 AND risk_score <= 1.0')
-```
+SQLite writes WAL files while the app is running; copying after quitting is simplest and safest.

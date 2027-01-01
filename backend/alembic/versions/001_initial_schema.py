@@ -7,7 +7,6 @@ Create Date: 2026-12-10 08:00:00.000000
 """
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision = "001"
@@ -16,11 +15,14 @@ branch_labels = None
 depends_on = None
 
 
+def _enum(name: str, *values: str) -> sa.Enum:
+    return sa.Enum(*values, name=name, native_enum=False, create_constraint=False)
+
+
 def upgrade() -> None:
-    # Create review_tickets table
     op.create_table(
         "review_tickets",
-        sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("id", sa.Uuid(as_uuid=True), nullable=False),
         sa.Column("pr_url", sa.String(), nullable=False),
         sa.Column("github_pr_id", sa.Integer(), nullable=False),
         sa.Column("repository", sa.String(), nullable=False),
@@ -28,16 +30,20 @@ def upgrade() -> None:
         sa.Column("author", sa.String(), nullable=False),
         sa.Column(
             "status",
-            postgresql.ENUM(
-                "not-started", "understanding", "reviewing", "waiting", "completed",
-                name="reviewticketstatus"
+            _enum(
+                "reviewticketstatus",
+                "not-started",
+                "understanding",
+                "reviewing",
+                "waiting",
+                "completed",
             ),
             nullable=False,
             server_default="not-started",
         ),
         sa.Column(
             "priority",
-            postgresql.ENUM("urgent", "high", "standard", "low", name="reviewticketpriority"),
+            _enum("reviewticketpriority", "urgent", "high", "standard", "low"),
             nullable=False,
             server_default="standard",
         ),
@@ -49,17 +55,19 @@ def upgrade() -> None:
         sa.Index("ix_review_tickets_status", "status"),
     )
 
-    # Create file_reviews table
     op.create_table(
         "file_reviews",
-        sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
-        sa.Column("ticket_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("id", sa.Uuid(as_uuid=True), nullable=False),
+        sa.Column("ticket_id", sa.Uuid(as_uuid=True), nullable=False),
         sa.Column("file_path", sa.String(), nullable=False),
         sa.Column(
             "status",
-            postgresql.ENUM(
-                "not-reviewed", "reviewed", "needs-attention", "skipped",
-                name="filereviewstatus"
+            _enum(
+                "filereviewstatus",
+                "not-reviewed",
+                "reviewed",
+                "needs-attention",
+                "skipped",
             ),
             nullable=False,
             server_default="not-reviewed",
@@ -67,7 +75,7 @@ def upgrade() -> None:
         sa.Column("risk_score", sa.Float(), nullable=False, server_default="0.0"),
         sa.Column(
             "importance",
-            postgresql.ENUM("critical", "high", "medium", "low", name="fileimportance"),
+            _enum("fileimportance", "critical", "high", "medium", "low"),
             nullable=False,
             server_default="medium",
         ),
@@ -78,12 +86,11 @@ def upgrade() -> None:
         sa.Index("ix_file_reviews_status", "status"),
     )
 
-    # Create ai_conversations table
     op.create_table(
         "ai_conversations",
-        sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
-        sa.Column("ticket_id", postgresql.UUID(as_uuid=True), nullable=False),
-        sa.Column("file_id", postgresql.UUID(as_uuid=True), nullable=True),
+        sa.Column("id", sa.Uuid(as_uuid=True), nullable=False),
+        sa.Column("ticket_id", sa.Uuid(as_uuid=True), nullable=False),
+        sa.Column("file_id", sa.Uuid(as_uuid=True), nullable=True),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         sa.ForeignKeyConstraint(["file_id"], ["file_reviews.id"], ondelete="SET NULL"),
@@ -93,11 +100,10 @@ def upgrade() -> None:
         sa.Index("ix_ai_conversations_file_id", "file_id"),
     )
 
-    # Create workflow_executions table
     op.create_table(
         "workflow_executions",
-        sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
-        sa.Column("ticket_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("id", sa.Uuid(as_uuid=True), nullable=False),
+        sa.Column("ticket_id", sa.Uuid(as_uuid=True), nullable=False),
         sa.Column("workflow_id", sa.String(), nullable=False),
         sa.Column("run_id", sa.String(), nullable=True),
         sa.Column("workflow_type", sa.String(), nullable=False),
@@ -115,9 +121,3 @@ def downgrade() -> None:
     op.drop_table("ai_conversations")
     op.drop_table("file_reviews")
     op.drop_table("review_tickets")
-
-    # Drop enums
-    sa.Enum(name="fileimportance").drop(op.get_bind(), checkfirst=False)
-    sa.Enum(name="filereviewstatus").drop(op.get_bind(), checkfirst=False)
-    sa.Enum(name="reviewticketpriority").drop(op.get_bind(), checkfirst=False)
-    sa.Enum(name="reviewticketstatus").drop(op.get_bind(), checkfirst=False)

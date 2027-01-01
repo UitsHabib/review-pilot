@@ -30,12 +30,12 @@ PR_URL = "https://github.com/owner/repo/pull/123"
 
 
 @pytest.fixture
-def temporal() -> Iterator[MagicMock]:
+def workflow() -> Iterator[MagicMock]:
     with (
-        patch("review_pilot.services.ingestion.temporal_client") as mock,
-        patch("review_pilot.services.analysis.temporal_client", mock),
-        patch("review_pilot.services.understanding.temporal_client", mock),
-        patch("review_pilot.services.findings.temporal_client", mock),
+        patch("review_pilot.services.ingestion.workflow_client") as mock,
+        patch("review_pilot.services.analysis.workflow_client", mock),
+        patch("review_pilot.services.understanding.workflow_client", mock),
+        patch("review_pilot.services.findings.workflow_client", mock),
     ):
         mock.start_findings_workflow = AsyncMock(return_value="wf")
         mock.start_pr_analysis_workflow = AsyncMock(return_value="wf")
@@ -65,7 +65,7 @@ async def _create(api: httpx.AsyncClient, url: str = PR_URL, **extra: Any) -> di
     return data
 
 
-async def test_create_review_ticket_success(api: httpx.AsyncClient, temporal: MagicMock) -> None:
+async def test_create_review_ticket_success(api: httpx.AsyncClient, workflow: MagicMock) -> None:
     data = await _create(api, priority="P1")
 
     assert data["pr_url"] == PR_URL
@@ -74,27 +74,27 @@ async def test_create_review_ticket_success(api: httpx.AsyncClient, temporal: Ma
     assert data["ingestion_status"] == "pending"
     assert data["repository"] == "owner/repo"
     assert data["github_pr_id"] == 123
-    call = temporal.start_pr_analysis_workflow.call_args
+    call = workflow.start_pr_analysis_workflow.call_args
     assert call.args == (data["id"], PR_URL)
     assert call.kwargs["workflow_id"].startswith(f"pr-analysis-{data['id']}-")
 
 
 async def test_create_records_pending_execution_row(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     await _create(api)
 
     executions = (await async_db_session.execute(select(WorkflowExecution))).scalars().all()
     assert len(executions) == 1
     assert executions[0].status == "PENDING"
-    assert executions[0].workflow_id == temporal.start_pr_analysis_workflow.call_args.kwargs["workflow_id"]
+    assert executions[0].workflow_id == workflow.start_pr_analysis_workflow.call_args.kwargs["workflow_id"]
 
 
-async def test_create_rejects_invalid_url(api: httpx.AsyncClient, temporal: MagicMock) -> None:
+async def test_create_rejects_invalid_url(api: httpx.AsyncClient, workflow: MagicMock) -> None:
     response = await api.post("/review-tickets", json={"pr_url": "https://example.com/x"})
 
     assert response.status_code == 422
-    temporal.start_pr_analysis_workflow.assert_not_called()
+    workflow.start_pr_analysis_workflow.assert_not_called()
 
 
 async def test_create_missing_pr_url(api: httpx.AsyncClient) -> None:
@@ -103,17 +103,17 @@ async def test_create_missing_pr_url(api: httpx.AsyncClient) -> None:
 
 
 async def test_duplicate_returns_same_ticket_without_restart(
-    api: httpx.AsyncClient, temporal: MagicMock
+    api: httpx.AsyncClient, workflow: MagicMock
 ) -> None:
     first = await _create(api, priority="P1")
     second = await _create(api, url=PR_URL + "/?tab=files#diff", priority="P4")
 
     assert second["id"] == first["id"]
-    assert temporal.start_pr_analysis_workflow.await_count == 1
+    assert workflow.start_pr_analysis_workflow.await_count == 1
 
 
 async def test_duplicate_of_failed_ticket_restarts_ingestion(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     first = await _create(api)
     ticket = await ReviewTicketRepository(async_db_session).get_by_id(UUID(first["id"]))
@@ -127,16 +127,16 @@ async def test_duplicate_of_failed_ticket_restarts_ingestion(
     assert second["id"] == first["id"]
     assert second["ingestion_status"] == "pending"
     assert second["ingestion_error"] is None
-    assert temporal.start_pr_analysis_workflow.await_count == 2
+    assert workflow.start_pr_analysis_workflow.await_count == 2
 
 
 async def test_start_failure_is_logged_and_recorded(
     api: httpx.AsyncClient,
-    temporal: MagicMock,
+    workflow: MagicMock,
     async_db_session: Any,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    temporal.start_pr_analysis_workflow.side_effect = Exception("Temporal unavailable")
+    workflow.start_pr_analysis_workflow.side_effect = Exception("Task runner unavailable")
 
     with caplog.at_level(logging.ERROR):
         data = await _create(api)
@@ -149,7 +149,7 @@ async def test_start_failure_is_logged_and_recorded(
 
 
 async def test_get_review_ticket_returns_commits_and_file_count(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     data = await _create(api)
     ticket_id = UUID(data["id"])
@@ -170,7 +170,7 @@ async def test_get_review_ticket_not_found(api: httpx.AsyncClient) -> None:
     assert response.status_code == 404
 
 
-async def test_list_review_tickets(api: httpx.AsyncClient, temporal: MagicMock) -> None:
+async def test_list_review_tickets(api: httpx.AsyncClient, workflow: MagicMock) -> None:
     for i in range(3):
         await _create(api, url=f"https://github.com/owner/repo/pull/{100 + i}")
 
@@ -183,7 +183,7 @@ async def test_list_review_tickets(api: httpx.AsyncClient, temporal: MagicMock) 
 
 
 async def test_files_list_and_diff(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     ticket = await _create(api)
     other = await _create(api, url="https://github.com/owner/repo/pull/999")
@@ -230,7 +230,7 @@ async def test_refresh_not_found(api: httpx.AsyncClient) -> None:
 
 
 async def test_refresh_failed_ticket_starts_new_run(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     data = await _create(api)
     ticket = await async_db_session.get(ReviewTicket, UUID(data["id"]))
@@ -243,11 +243,11 @@ async def test_refresh_failed_ticket_starts_new_run(
     assert response.status_code == 202
     assert response.json()["ingestion_status"] == "pending"
     assert response.json()["ingestion_error"] is None
-    assert temporal.start_pr_analysis_workflow.await_count == 2
+    assert workflow.start_pr_analysis_workflow.await_count == 2
 
 
 async def test_refresh_conflicts_while_running(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     data = await _create(api)
     ticket = await async_db_session.get(ReviewTicket, UUID(data["id"]))
@@ -257,11 +257,11 @@ async def test_refresh_conflicts_while_running(
     response = await api.post(f"/review-tickets/{data['id']}/refresh")
 
     assert response.status_code == 409
-    assert temporal.start_pr_analysis_workflow.await_count == 1
+    assert workflow.start_pr_analysis_workflow.await_count == 1
 
 
 async def test_refresh_recovers_stale_running_by_age(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     data = await _create(api)
     ticket = await async_db_session.get(ReviewTicket, UUID(data["id"]))
@@ -273,17 +273,17 @@ async def test_refresh_recovers_stale_running_by_age(
     response = await api.post(f"/review-tickets/{data['id']}/refresh")
 
     assert response.status_code == 202
-    assert temporal.start_pr_analysis_workflow.await_count == 2
+    assert workflow.start_pr_analysis_workflow.await_count == 2
 
 
-async def test_refresh_recovers_when_temporal_run_is_gone(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+async def test_refresh_recovers_when_workflow_run_is_gone(
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     data = await _create(api)
     ticket = await async_db_session.get(ReviewTicket, UUID(data["id"]))
     ticket.ingestion_status = IngestionStatus.RUNNING
     await async_db_session.commit()
-    temporal.is_workflow_running.return_value = False
+    workflow.is_workflow_running.return_value = False
 
     response = await api.post(f"/review-tickets/{data['id']}/refresh")
 
@@ -291,7 +291,7 @@ async def test_refresh_recovers_when_temporal_run_is_gone(
 
 
 async def test_try_begin_ingestion_is_atomic_claim(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     data = await _create(api)
     ticket_id = UUID(data["id"])
@@ -318,7 +318,7 @@ async def _ready_ticket(api: httpx.AsyncClient, db: Any, **fields: Any) -> UUID:
 
 
 async def test_files_sort_by_risk_and_importance(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     ticket_id = await _ready_ticket(api, async_db_session)
     async_db_session.add_all(
@@ -348,7 +348,7 @@ async def test_files_sort_by_risk_and_importance(
 
 
 async def test_ticket_detail_includes_summary_and_progress(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     ticket_id = await _ready_ticket(
         api,
@@ -374,7 +374,7 @@ async def test_ticket_detail_includes_summary_and_progress(
 
 
 async def test_analyze_starts_workflow_for_failed_files_only(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     ticket_id = await _ready_ticket(
         api, async_db_session,
@@ -384,7 +384,7 @@ async def test_analyze_starts_workflow_for_failed_files_only(
     assert response.status_code == 202
     assert response.json()["analysis_status"] == "pending"
     assert response.json()["analysis_error"] is None
-    args = temporal.start_file_analysis_workflow.await_args
+    args = workflow.start_file_analysis_workflow.await_args
     assert args.args[0] == str(ticket_id) and args.kwargs["failed_only"] is True
 
     # No body means a full re-run.
@@ -392,11 +392,11 @@ async def test_analyze_starts_workflow_for_failed_files_only(
     row.analysis_status = AnalysisStatus.COMPLETED
     await async_db_session.commit()
     assert (await api.post(f"/review-tickets/{ticket_id}/analyze")).status_code == 202
-    assert temporal.start_file_analysis_workflow.await_args.kwargs["failed_only"] is False
+    assert workflow.start_file_analysis_workflow.await_args.kwargs["failed_only"] is False
 
 
 async def test_analyze_conflicts_and_guards(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     assert (await api.post(f"/review-tickets/{uuid4()}/analyze")).status_code == 404
 
@@ -408,17 +408,17 @@ async def test_analyze_conflicts_and_guards(
         analysis_status=AnalysisStatus.RUNNING, analysis_workflow_id="wf-live",
     )
     assert (await api.post(f"/review-tickets/{ticket_id}/analyze")).status_code == 409
-    temporal.start_file_analysis_workflow.assert_not_awaited()
+    workflow.start_file_analysis_workflow.assert_not_awaited()
 
-    temporal.is_workflow_running.return_value = False
+    workflow.is_workflow_running.return_value = False
     assert (await api.post(f"/review-tickets/{ticket_id}/analyze")).status_code == 202
 
 
 async def test_analyze_start_failure_is_recorded(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     ticket_id = await _ready_ticket(api, async_db_session, analysis_status=AnalysisStatus.FAILED)
-    temporal.start_file_analysis_workflow.side_effect = RuntimeError("down")
+    workflow.start_file_analysis_workflow.side_effect = RuntimeError("down")
     response = await api.post(f"/review-tickets/{ticket_id}/analyze")
     assert response.status_code == 202
     assert response.json()["analysis_status"] == "failed"
@@ -426,15 +426,15 @@ async def test_analyze_start_failure_is_recorded(
 
 
 async def test_new_ticket_has_analysis_not_started(
-    api: httpx.AsyncClient, temporal: MagicMock
+    api: httpx.AsyncClient, workflow: MagicMock
 ) -> None:
     ticket = await _create(api)
     assert ticket["analysis_status"] == "not_started"
-    temporal.start_file_analysis_workflow.assert_not_awaited()
+    workflow.start_file_analysis_workflow.assert_not_awaited()
 
 
 async def test_analysis_log_is_incremental(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     ticket_id = await _ready_ticket(api, async_db_session)
     async_db_session.add_all(
@@ -451,7 +451,7 @@ async def test_analysis_log_is_incremental(
 
 
 async def test_usage_totals_stay_in_native_units(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     ticket_id = await _ready_ticket(api, async_db_session)
     async_db_session.add_all(
@@ -476,7 +476,7 @@ async def test_usage_totals_stay_in_native_units(
 
 
 async def test_analyze_runs_from_not_started(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     ticket_id = await _ready_ticket(api, async_db_session)
     response = await api.post(f"/review-tickets/{ticket_id}/analyze")
@@ -485,7 +485,7 @@ async def test_analyze_runs_from_not_started(
 
 
 async def test_findings_run_list_and_update(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     ticket_id = await _ready_ticket(api, async_db_session)
     response = await api.post(
@@ -493,7 +493,7 @@ async def test_findings_run_list_and_update(
     )
     assert response.status_code == 202
     assert response.json()["findings_status"] == "pending"
-    kwargs = temporal.start_findings_workflow.await_args.kwargs
+    kwargs = workflow.start_findings_workflow.await_args.kwargs
     assert kwargs["provider"] == "copilot" and kwargs["mode"] == "per_file"
 
     async_db_session.add_all(
@@ -518,20 +518,20 @@ async def test_findings_run_list_and_update(
 
 
 async def test_findings_run_rejects_invalid_path(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     ticket_id = await _ready_ticket(api, async_db_session)
     response = await api.post(
         f"/review-tickets/{ticket_id}/findings/run", json={"local_path": "/definitely/not/here"}
     )
     assert response.status_code == 400
-    temporal.start_findings_workflow.assert_not_awaited()
+    workflow.start_findings_workflow.assert_not_awaited()
 
 
 async def test_understand_over_limit_requires_confirmation(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
-    temporal.start_understanding_workflow = AsyncMock(return_value="wf")
+    workflow.start_understanding_workflow = AsyncMock(return_value="wf")
     ticket_id = await _ready_ticket(api, async_db_session)
     async_db_session.add(
         FileReview(ticket_id=ticket_id, file_path="a.py", diff="@@ -1 +1 @@\n+x", additions=20000)
@@ -542,20 +542,20 @@ async def test_understand_over_limit_requires_confirmation(
     assert response.status_code == 409
     detail = response.json()["detail"]
     assert detail["code"] == "over_limit" and detail["changed_lines"] == 20000
-    temporal.start_understanding_workflow.assert_not_awaited()
+    workflow.start_understanding_workflow.assert_not_awaited()
 
     response = await api.post(
         f"/review-tickets/{ticket_id}/understand", json={"provider": "copilot", "confirmed": True}
     )
     assert response.status_code == 202
     assert response.json()["understanding_status"] == "pending"
-    assert temporal.start_understanding_workflow.await_args.kwargs["provider"] == "copilot"
+    assert workflow.start_understanding_workflow.await_args.kwargs["provider"] == "copilot"
 
 
 async def test_understand_rejects_invalid_path_and_recheck_without_brief(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
-    temporal.start_understanding_workflow = AsyncMock(return_value="wf")
+    workflow.start_understanding_workflow = AsyncMock(return_value="wf")
     ticket_id = await _ready_ticket(api, async_db_session)
 
     response = await api.post(
@@ -566,11 +566,11 @@ async def test_understand_rejects_invalid_path_and_recheck_without_brief(
 
     response = await api.post(f"/review-tickets/{ticket_id}/understand", json={"recheck": True})
     assert response.status_code == 409
-    temporal.start_understanding_workflow.assert_not_awaited()
+    workflow.start_understanding_workflow.assert_not_awaited()
 
 
 async def test_edit_expectations_resets_only_changed_items(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     keep = {"id": "e1", "text": "Keeps", "status": "met", "evidence": [], "note": "ok", "edited": False}
     change = {"id": "e2", "text": "Old", "status": "missing", "evidence": [], "note": "", "edited": False}
@@ -597,7 +597,7 @@ async def test_edit_expectations_resets_only_changed_items(
 
 
 async def test_review_path_listing_and_ticking(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     from review_pilot.models import ReviewStep
 
@@ -619,7 +619,7 @@ async def test_review_path_listing_and_ticking(
 
 
 async def test_list_includes_usage_per_ticket(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any
 ) -> None:
     used = await _ready_ticket(api, async_db_session)
     async_db_session.add_all(
@@ -638,7 +638,7 @@ async def test_list_includes_usage_per_ticket(
     assert usage["incomplete"] is True
 
 
-async def test_update_priority(api: httpx.AsyncClient, temporal: MagicMock) -> None:
+async def test_update_priority(api: httpx.AsyncClient, workflow: MagicMock) -> None:
     ticket = await _create(api)
     assert ticket["priority"] == "P2"
 
@@ -651,7 +651,7 @@ async def test_update_priority(api: httpx.AsyncClient, temporal: MagicMock) -> N
 
 
 async def test_analysis_runs_check_the_pr_head_and_record_it(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any, fresh: AsyncMock
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any, fresh: AsyncMock
 ) -> None:
     ticket_id = await _ready_ticket(api, async_db_session)
     row = await async_db_session.get(ReviewTicket, ticket_id)
@@ -669,7 +669,7 @@ async def test_analysis_runs_check_the_pr_head_and_record_it(
 
 
 async def test_run_is_refused_when_latest_changes_cannot_be_fetched(
-    api: httpx.AsyncClient, temporal: MagicMock, async_db_session: Any, fresh: AsyncMock
+    api: httpx.AsyncClient, workflow: MagicMock, async_db_session: Any, fresh: AsyncMock
 ) -> None:
     fresh.side_effect = HTTPException(status_code=502, detail="Could not fetch")
     ticket_id = await _ready_ticket(api, async_db_session)
@@ -677,4 +677,4 @@ async def test_run_is_refused_when_latest_changes_cannot_be_fetched(
     response = await api.post(f"/review-tickets/{ticket_id}/analyze")
 
     assert response.status_code == 502
-    temporal.start_file_analysis_workflow.assert_not_awaited()
+    workflow.start_file_analysis_workflow.assert_not_awaited()

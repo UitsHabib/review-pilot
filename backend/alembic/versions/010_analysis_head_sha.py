@@ -22,5 +22,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    for column in reversed(_COLUMNS):
-        op.drop_column("review_tickets", column)
+    with op.batch_alter_table("review_tickets") as batch:
+        for column in reversed(_COLUMNS):
+            batch.drop_column(column)

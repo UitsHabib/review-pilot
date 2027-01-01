@@ -53,12 +53,7 @@ dist/
 build/
 *.tsbuildinfo
 
-# Temporal
-temporal-data/
-temporal-logs/
 
-# Docker
-docker-compose.override.yml
 
 # Secrets and credentials
 secrets/

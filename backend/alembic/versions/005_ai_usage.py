@@ -26,7 +26,7 @@ def upgrade() -> None:
         ),
         sa.Column("stage", sa.String(32), nullable=False),
         sa.Column("label", sa.String(512), nullable=True),
-        sa.Column("provider", sa.String(16), nullable=False),
+        sa.Column("provider", sa.String(48), nullable=False),
         sa.Column("model", sa.String(64), nullable=True),
         sa.Column("cost_usd", sa.Numeric(12, 6), nullable=True),
         sa.Column("aic", sa.Numeric(14, 4), nullable=True),

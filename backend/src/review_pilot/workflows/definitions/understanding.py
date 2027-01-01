@@ -1,23 +1,22 @@
 import asyncio
+import logging
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
-from datetime import timedelta
+from typing import Any
 
-from temporalio import workflow
-from temporalio.common import RetryPolicy
-from temporalio.exceptions import ActivityError
+from review_pilot.core.exceptions import AnalysisErrorCode
+from review_pilot.workflows.activities.understanding import (
+    finalize_understanding,
+    mark_understanding_failed,
+    plan_review_path,
+    prepare_understanding,
+    understand_coverage,
+    understand_files,
+    understand_intent,
+)
+from review_pilot.workflows.retry import call
 
-with workflow.unsafe.imports_passed_through():
-    from review_pilot.core.config import settings
-    from review_pilot.core.exceptions import AnalysisErrorCode
-    from review_pilot.workflows.activities.understanding import (
-        finalize_understanding,
-        mark_understanding_failed,
-        plan_review_path,
-        prepare_understanding,
-        understand_coverage,
-        understand_files,
-        understand_intent,
-    )
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -34,100 +33,85 @@ class UnderstandingResult:
     status: str
 
 
-@workflow.defn
-class UnderstandingWorkflow:
-    @workflow.run
-    async def run(self, params: UnderstandingInput) -> UnderstandingResult:
-        """Brief, per-file roles, coverage and a review path for one PR.
+async def run_understanding(
+    params: UnderstandingInput, workflow_id: str
+) -> UnderstandingResult:
+    """Brief, per-file roles, coverage and a review path for one PR."""
+    short: dict[str, Any] = {"attempts": 3, "max_interval": 10.0}
+    once: dict[str, Any] = {"attempts": 1}
+    tid, provider = params.ticket_id, params.provider
+    errors: list[str] = []
 
-        AI output never passes through workflow history; activities only return counts or codes.
-        """
-        short = RetryPolicy(
-            initial_interval=timedelta(seconds=1),
-            maximum_interval=timedelta(seconds=10),
-            maximum_attempts=3,
+    try:
+        plan = await call(
+            prepare_understanding,
+            tid,
+            workflow_id,
+            params.local_path,
+            params.remote,
+            params.recheck,
+            **once,
         )
-        once = RetryPolicy(maximum_attempts=1)
-        call = settings.understanding_timeout_seconds
-        stage_timeout = timedelta(seconds=call * 2 + 60)
-        group_timeout = timedelta(seconds=call * settings.understanding_group_size * 2 + 60)
-        setup_timeout = timedelta(seconds=300)
-        tid, provider = params.ticket_id, params.provider
-        errors: list[str] = []
+        worktree = plan.worktree
 
-        try:
-            plan = await workflow.execute_activity(
-                prepare_understanding,
-                args=[
-                    tid,
-                    workflow.info().workflow_id,
-                    params.local_path,
-                    params.remote,
-                    params.recheck,
-                ],
-                start_to_close_timeout=setup_timeout,
-                retry_policy=once,
-            )
-            worktree = plan.worktree
-
-            async def stage(activity, *args, timeout=stage_timeout) -> str | None:  # type: ignore[no-untyped-def]
-                try:
-                    result: str | None = await workflow.execute_activity(
-                        activity,
-                        args=list(args),
-                        start_to_close_timeout=timeout,
-                        retry_policy=once,
-                    )
-                    return result
-                except ActivityError:
-                    workflow.logger.exception("Understanding stage failed for %s", tid)
-                    return AnalysisErrorCode.UNKNOWN.value
-
-            if not params.recheck:
-                error = await stage(understand_intent, tid, provider, worktree)
-                if error:
-                    await workflow.execute_activity(
-                        mark_understanding_failed,
-                        args=[tid, params.local_path, error],
-                        start_to_close_timeout=timedelta(seconds=60),
-                        retry_policy=short,
-                    )
-                    return UnderstandingResult(status="failed")
-                for group in plan.groups:
-                    try:
-                        result = await workflow.execute_activity(
-                            understand_files,
-                            args=[tid, group, provider, worktree],
-                            start_to_close_timeout=group_timeout,
-                            retry_policy=once,
-                        )
-                        if result.failed:
-                            errors.append(AnalysisErrorCode.MALFORMED_OUTPUT.value)
-                    except ActivityError:
-                        errors.append(AnalysisErrorCode.UNKNOWN.value)
-
-            for activity in (understand_coverage,) + (() if params.recheck else (plan_review_path,)):
-                error = await stage(activity, tid, provider, worktree)
-                if error:
-                    errors.append(error)
-
-            status = await workflow.execute_activity(
-                finalize_understanding,
-                args=[tid, params.local_path, errors, plan.note],
-                start_to_close_timeout=timedelta(seconds=120),
-                retry_policy=short,
-            )
-        except (ActivityError, asyncio.CancelledError, TimeoutError):
+        async def stage(activity: Callable[..., Coroutine[Any, Any, str | None]], *args: object) -> str | None:
             try:
-                await asyncio.shield(
-                    workflow.execute_activity(
-                        mark_understanding_failed,
-                        args=[tid, params.local_path, AnalysisErrorCode.UNKNOWN.value],
-                        start_to_close_timeout=timedelta(seconds=60),
-                        retry_policy=short,
-                    )
-                )
+                return await call(activity, *args, **once)
             except Exception:
-                workflow.logger.exception("Failed to record understanding failure for %s", tid)
-            raise
-        return UnderstandingResult(status=status)
+                logger.exception("Understanding stage failed for %s", tid)
+                return AnalysisErrorCode.UNKNOWN.value
+
+        if not params.recheck:
+            error = await stage(understand_intent, tid, provider, worktree)
+            if error:
+                await call(
+                    mark_understanding_failed,
+                    tid,
+                    params.local_path,
+                    error,
+                    **short,
+                )
+                return UnderstandingResult(status="failed")
+            for group in plan.groups:
+                try:
+                    result = await call(
+                        understand_files, tid, group, provider, worktree, **once
+                    )
+                    if result.failed:
+                        errors.append(AnalysisErrorCode.MALFORMED_OUTPUT.value)
+                except Exception:
+                    errors.append(AnalysisErrorCode.UNKNOWN.value)
+
+        activities: tuple[Callable[..., Coroutine[Any, Any, str | None]], ...] = (
+            (understand_coverage,)
+            if params.recheck
+            else (understand_coverage, plan_review_path)
+        )
+        for activity in activities:
+            error = await stage(activity, tid, provider, worktree)
+            if error:
+                errors.append(error)
+
+        status = await call(
+            finalize_understanding,
+            tid,
+            params.local_path,
+            errors,
+            plan.note,
+            **short,
+        )
+    except (Exception, asyncio.CancelledError):
+        try:
+            await asyncio.shield(
+                call(
+                    mark_understanding_failed,
+                    tid,
+                    params.local_path,
+                    AnalysisErrorCode.UNKNOWN.value,
+                    **short,
+                )
+            )
+        except Exception:
+            logger.exception("Failed to record understanding failure for %s", tid)
+        raise
+    return UnderstandingResult(status=status)

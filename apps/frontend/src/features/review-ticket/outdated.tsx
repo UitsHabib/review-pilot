@@ -6,7 +6,7 @@ export function isOutdated(ranAtSha: string | null | undefined, headSha: string 
 
 export function OutdatedNotice({ what }: { what: string }) {
   return (
-    <p role="status" className="text-sm rounded border border-amber-200 bg-amber-50 text-amber-800 px-3 py-2">
+    <p role="status" className="text-sm rounded border border-st-waiting-dot/40 bg-st-waiting-bg text-st-waiting-fg px-3 py-2">
       The PR changed after this {what} ran. Re-run it to cover the latest commits.
     </p>
   );

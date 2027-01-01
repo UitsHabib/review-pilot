@@ -14,7 +14,10 @@ export function ProviderSelect({ label, value, onChange, className }: Props) {
       aria-label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className={className ?? 'text-sm border border-slate-300 rounded px-2 py-1 bg-white'}
+      className={
+        className ??
+        'min-h-9 rounded-control border border-line-strong bg-page/70 px-2 text-sm text-ink'
+      }
     >
       {providers.map((p) => (
         <option key={p.key} value={p.key}>

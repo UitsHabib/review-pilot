@@ -143,7 +143,7 @@ class FindingUpdate(BaseModel):
 
 class AIUsageCall(BaseModel):
     id: int
-    stage: Literal["summary", "file", "understanding"]
+    stage: Literal["summary", "file", "understanding", "review"]
     label: str | None
     provider: str
     model: str | None

@@ -37,10 +37,10 @@ export const GROUP_TITLES: Record<TicketGroup, string> = {
 };
 
 export const BADGES: Record<TicketGroup, { label: string; cls: string; dot: string; pulse?: boolean }> = {
-  attention: { label: 'Needs attention', cls: 'bg-red-100 text-red-700', dot: 'bg-red-600', pulse: true },
-  running: { label: 'Running', cls: 'bg-[#e8f0fe] text-blue-700', dot: 'bg-blue-600', pulse: true },
-  open: { label: 'Ready', cls: 'bg-amber-100 text-amber-800', dot: 'bg-amber-600' },
-  completed: { label: 'Completed', cls: 'bg-green-100 text-green-800', dot: 'bg-green-600' },
+  attention: { label: 'Needs attention', cls: 'bg-st-attention-bg text-st-attention-fg', dot: 'bg-st-attention-dot', pulse: true },
+  running: { label: 'Running', cls: 'bg-st-running-bg text-st-running-fg', dot: 'bg-st-running-dot', pulse: true },
+  open: { label: 'Ready', cls: 'bg-st-waiting-bg text-st-waiting-fg', dot: 'bg-st-waiting-dot' },
+  completed: { label: 'Completed', cls: 'bg-st-done-bg text-st-done-fg', dot: 'bg-st-done-dot' },
 };
 
 export function relativeTime(iso: string, now: number = Date.now()): string {

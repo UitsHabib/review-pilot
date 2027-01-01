@@ -10,11 +10,11 @@ export const PRIORITIES: { value: TicketPriority; label: string }[] = [
 ];
 
 const COLORS: Record<TicketPriority, string> = {
-  P0: 'bg-red-100 text-red-800',
-  P1: 'bg-orange-100 text-orange-800',
-  P2: 'bg-green-100 text-green-800',
-  P3: 'bg-blue-100 text-blue-800',
-  P4: 'bg-slate-100 text-slate-800',
+  P0: 'bg-st-attention-bg text-st-attention-fg',
+  P1: 'bg-brand-soft text-brand',
+  P2: 'bg-st-done-bg text-st-done-fg',
+  P3: 'bg-link-soft text-link',
+  P4: 'bg-white/5 text-body',
 };
 
 // Clicks don't bubble, so it works inside clickable cards.
@@ -46,7 +46,7 @@ export function PrioritySelect({
           setSaving(false);
         }
       }}
-      className={`rounded-full px-3 py-1 text-sm font-medium border-0 cursor-pointer ${COLORS[value]} ${failed ? 'ring-2 ring-red-500' : ''}`}
+      className={`rounded-full px-3 py-1 text-sm font-medium border-0 cursor-pointer ${COLORS[value]} ${failed ? 'ring-2 ring-st-attention-dot' : ''}`}
     >
       {PRIORITIES.map((p) => (
         <option key={p.value} value={p.value}>

@@ -180,7 +180,7 @@ describe('understanding', () => {
     await waitFor(() => {
       const row = within(screen.getByRole('navigation', { name: 'Changed files' }))
         .getByTitle('src/app.py');
-      expect(row.className).toContain('bg-blue-50');
+      expect(row.className).toContain('bg-link-soft');
     });
   });
 });

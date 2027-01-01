@@ -56,7 +56,7 @@ const TABS: { id: TabId; label: string }[] = [
 
 function Count({ value }: { value: number }) {
   return (
-    <span className="ml-2 px-1.5 py-0.5 rounded-full bg-slate-200 text-xs text-slate-700">
+    <span className="ml-2 px-1.5 py-0.5 rounded-full bg-line text-xs text-body">
       {value}
     </span>
   );
@@ -189,13 +189,13 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
 
   if (isLoading && !ticket) {
     return (
-      <div className="text-center py-8 text-slate-600">Loading ticket...</div>
+      <div className="text-center py-8 text-muted">Loading ticket...</div>
     );
   }
 
   if (!ticket) {
     return (
-      <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700">
+      <div className="bg-st-attention-bg border border-red-400/30 rounded-lg p-4 text-st-attention-fg">
         {error instanceof Error ? error.message : 'Ticket not found'}
       </div>
     );
@@ -218,16 +218,16 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
       ticket.analysis_status === 'partial');
 
   return (
-    <div className="bg-white rounded-lg shadow p-6 space-y-6">
+    <div className="rounded-card border border-line bg-surface/75 p-5 sm:p-6 space-y-6 shadow-[0_1px_2px_rgba(0,0,0,0.3)] backdrop-blur-md">
       <div>
-        <h2 className="text-2xl font-bold text-slate-900 mb-2">
+        <h2 className="text-2xl font-bold text-ink mb-2">
           {ticket.title || (ingesting ? 'Fetching PR…' : 'Untitled')}
         </h2>
         <a
           href={ticket.pr_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-blue-600 hover:text-blue-800 underline text-sm"
+          className="text-link hover:text-link underline text-sm"
         >
           {ticket.pr_url}
         </a>
@@ -236,7 +236,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
       {ticket.ingestion_status === 'failed' && (
         <div
           role="alert"
-          className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 flex items-center justify-between gap-4"
+          className="bg-st-attention-bg border border-red-400/30 rounded-lg p-4 text-st-attention-fg flex items-center justify-between gap-4"
         >
           <span>{ingestionErrorMessage(ticket.ingestion_error)}</span>
           <button
@@ -251,7 +251,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
       {analysisProblem && (
         <div
           role="alert"
-          className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 flex items-center justify-between gap-4"
+          className="bg-st-attention-bg border border-red-400/30 rounded-lg p-4 text-st-attention-fg flex items-center justify-between gap-4"
         >
           <span>
             {ticket.analysis_status === 'partial'
@@ -270,13 +270,13 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
         </div>
       )}
       {analyzing && (
-        <p role="status" className="text-sm text-slate-600">
+        <p role="status" className="text-sm text-muted">
           {analysisProgressLabel(ticket.analysis_done, ticket.analysis_total)}…
         </p>
       )}
-      {retryError && <p className="text-sm text-red-700">{retryError}</p>}
+      {retryError && <p className="text-sm text-st-attention-fg">{retryError}</p>}
       {ingesting && (
-        <p className="text-sm text-slate-600">{ingestionLabel(ticket)}…</p>
+        <p className="text-sm text-muted">{ingestionLabel(ticket)}…</p>
       )}
 
       <UsagePanel usage={usage} />
@@ -284,7 +284,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
       <div
         role="tablist"
         aria-label="Ticket sections"
-        className="flex gap-1 border-b border-slate-300"
+        className="flex gap-1 border-b border-line-strong"
       >
         {TABS.map(({ id, label }) => (
           <button
@@ -296,8 +296,8 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
             onClick={() => setTab(id)}
             className={`px-4 py-2 text-sm -mb-px border-b-2 ${
               tab === id
-                ? 'border-[#fd8c73] font-semibold text-slate-900'
-                : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
+                ? 'border-brand font-semibold text-ink'
+                : 'border-transparent text-muted hover:text-ink hover:border-line-strong'
             }`}
           >
             {label}
@@ -361,8 +361,8 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
                   Changes
                 </h3>
                 <p className="text-sm font-semibold tabular-nums">
-                  <span className="text-green-700">+{ticket.additions}</span>{' '}
-                  <span className="text-red-700">-{ticket.deletions}</span>
+                  <span className="text-st-done-fg">+{ticket.additions}</span>{' '}
+                  <span className="text-st-attention-fg">-{ticket.deletions}</span>
                 </p>
               </div>
             )}
@@ -379,13 +379,13 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
           </div>
 
           <div className="border-t pt-4">
-            <h3 className="text-lg font-semibold text-slate-900 mb-2">
+            <h3 className="text-lg font-semibold text-ink mb-2">
               Description
             </h3>
             {description ? (
               <Markdown html>{description}</Markdown>
             ) : (
-              <p className="text-sm text-slate-600">No description provided.</p>
+              <p className="text-sm text-muted">No description provided.</p>
             )}
           </div>
         </div>
@@ -403,7 +403,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
               onSelectStep={handleSelectStep}
             />
           ) : (
-            <p className="text-sm text-slate-600">Available once the PR has been imported.</p>
+            <p className="text-sm text-muted">Available once the PR has been imported.</p>
           )}
         </div>
       )}
@@ -413,7 +413,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
           {ticket.ingestion_status === 'completed' && (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-4">
-                <h3 className="text-lg font-semibold text-slate-900">
+                <h3 className="text-lg font-semibold text-ink">
                   Risk &amp; importance analysis
                 </h3>
                 {canAnalyze && (
@@ -422,12 +422,12 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
                       label="AI provider"
                       value={provider}
                       onChange={setProvider}
-                      className="text-sm border border-slate-300 rounded px-2 py-1"
+                      className="text-sm border border-line-strong rounded px-2 py-1"
                     />
                     <button
                       type="button"
                       onClick={() => handleAnalyze(false)}
-                      className="px-3 py-1 text-sm bg-slate-900 text-white rounded hover:bg-slate-700"
+                      className="px-3 py-1 text-sm bg-brand text-brand-ink rounded hover:bg-brand-hover"
                     >
                       {ticket.analysis_status === 'not_started'
                         ? 'Run AI analysis'
@@ -437,7 +437,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
                 )}
               </div>
               {ticket.analysis_status === 'not_started' && (
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-muted">
                   Optional. Claude or Copilot summarises the change and rates each
                   file&apos;s risk and importance so you know where to look
                   first.
@@ -453,7 +453,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
                 />
               )}
               {analyzing && !ticket.analysis_summary && (
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-muted">
                   Summarising the change…
                 </p>
               )}
@@ -464,7 +464,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
                       type="button"
                       aria-expanded={showOutput}
                       onClick={() => setShowOutput((v) => !v)}
-                      className="text-sm underline text-blue-700"
+                      className="text-sm underline text-link"
                     >
                       {showOutput ? 'Hide output' : 'Show output'}
                     </button>
@@ -477,7 +477,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
             </div>
           )}
           {ticket.ingestion_status !== 'completed' && (
-            <p className="text-sm text-slate-600">Available once the PR has been imported.</p>
+            <p className="text-sm text-muted">Available once the PR has been imported.</p>
           )}
         </div>
       )}
@@ -495,7 +495,7 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
               onOpenFinding={handleOpenFinding}
             />
           ) : (
-            <p className="text-sm text-slate-600">Available once the PR has been imported.</p>
+            <p className="text-sm text-muted">Available once the PR has been imported.</p>
           )}
         </div>
       )}
@@ -516,12 +516,12 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
             onSubmitted={mutateComments}
           />
           {analysisReady ? (
-            <label className="flex items-center gap-2 text-sm text-slate-700">
+            <label className="flex items-center gap-2 text-sm text-body">
               Sort by
               <select
                 value={sort}
                 onChange={(e) => setSort(e.target.value as FileSort)}
-                className="border border-slate-300 rounded px-2 py-1 text-sm"
+                className="border border-line-strong rounded px-2 py-1 text-sm"
               >
                 {SORT_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -533,12 +533,12 @@ export function ReviewTicketDetail({ ticketId }: ReviewTicketDetailProps) {
           ) : (
             canAnalyze &&
             ticket.analysis_status === 'not_started' && (
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-muted">
                 Want files ranked by risk and importance?{' '}
                 <button
                   type="button"
                   onClick={() => handleAnalyze(false)}
-                  className="underline text-blue-700"
+                  className="underline text-link"
                 >
                   Run AI analysis
                 </button>

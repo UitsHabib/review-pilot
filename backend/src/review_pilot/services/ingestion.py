@@ -9,7 +9,7 @@ from review_pilot.core.exceptions import IngestionErrorCode
 from review_pilot.models import IngestionStatus, ReviewTicket
 from review_pilot.repositories import WorkflowExecutionRepository
 from review_pilot.repositories.workflow_execution_repository import WORKFLOW_TYPE_PR_ANALYSIS
-from review_pilot.workflows import temporal_client
+from review_pilot.workflows import workflow_client
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +34,7 @@ async def start_ingestion(ticket: ReviewTicket, db: AsyncSession) -> None:
     await db.commit()
 
     try:
-        await temporal_client.start_pr_analysis_workflow(
+        await workflow_client.start_pr_analysis_workflow(
             str(ticket.id), str(ticket.pr_url), workflow_id=workflow_id
         )
     except Exception:
@@ -47,7 +47,7 @@ async def start_ingestion(ticket: ReviewTicket, db: AsyncSession) -> None:
 
 
 async def is_ingestion_stale(ticket: ReviewTicket, db: AsyncSession) -> bool:
-    """A running ingestion is stale if its last update is old or Temporal says it is gone."""
+    """A running ingestion is stale if its last update is old or the background task is gone."""
     execution = await WorkflowExecutionRepository(db).get_latest_for_ticket(ticket.id)
     if execution is None:
         return True
@@ -57,7 +57,7 @@ async def is_ingestion_stale(ticket: ReviewTicket, db: AsyncSession) -> bool:
         return True
 
     try:
-        return not await temporal_client.is_workflow_running(str(execution.workflow_id))
+        return not await workflow_client.is_workflow_running(str(execution.workflow_id))
     except Exception:
         logger.warning("Could not describe workflow %s", execution.workflow_id, exc_info=True)
         return False

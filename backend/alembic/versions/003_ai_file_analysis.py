@@ -7,7 +7,6 @@ Create Date: 2026-12-10 12:00:00.000000
 """
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision = "003"
@@ -19,21 +18,22 @@ ANALYSIS_VALUES = ("not_started", "pending", "running", "completed", "partial", 
 FILE_ANALYSIS_VALUES = ("pending", "completed", "failed", "skipped")
 
 
-def _analysis_enum() -> postgresql.ENUM:
-    return postgresql.ENUM(*ANALYSIS_VALUES, name="analysisstatus", create_type=False)
+def _analysis_enum() -> sa.Enum:
+    return sa.Enum(
+        *ANALYSIS_VALUES, name="analysisstatus", native_enum=False, create_constraint=False
+    )
 
 
-def _file_analysis_enum() -> postgresql.ENUM:
-    return postgresql.ENUM(*FILE_ANALYSIS_VALUES, name="fileanalysisstatus", create_type=False)
+def _file_analysis_enum() -> sa.Enum:
+    return sa.Enum(
+        *FILE_ANALYSIS_VALUES,
+        name="fileanalysisstatus",
+        native_enum=False,
+        create_constraint=False,
+    )
 
 
 def upgrade() -> None:
-    bind = op.get_bind()
-    postgresql.ENUM(*ANALYSIS_VALUES, name="analysisstatus").create(bind, checkfirst=True)
-    postgresql.ENUM(*FILE_ANALYSIS_VALUES, name="fileanalysisstatus").create(
-        bind, checkfirst=True
-    )
-
     op.add_column(
         "review_tickets",
         sa.Column(
@@ -57,7 +57,7 @@ def upgrade() -> None:
     op.create_table(
         "analysis_logs",
         sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
-        sa.Column("ticket_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("ticket_id", sa.Uuid(as_uuid=True), nullable=False),
         sa.Column("message", sa.Text(), nullable=False),
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.ForeignKeyConstraint(["ticket_id"], ["review_tickets.id"], ondelete="CASCADE"),
@@ -68,17 +68,15 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_index("ix_analysis_logs_ticket_id", table_name="analysis_logs")
     op.drop_table("analysis_logs")
-    for column in ("analysis_error", "analysis_status", "rationale"):
-        op.drop_column("file_reviews", column)
-    for column in (
-        "analysis_areas",
-        "analysis_summary",
-        "analysis_workflow_id",
-        "analysis_error",
-        "analysis_status",
-    ):
-        op.drop_column("review_tickets", column)
-
-    bind = op.get_bind()
-    postgresql.ENUM(name="fileanalysisstatus").drop(bind, checkfirst=True)
-    postgresql.ENUM(name="analysisstatus").drop(bind, checkfirst=True)
+    with op.batch_alter_table("file_reviews") as batch:
+        for column in ("analysis_error", "analysis_status", "rationale"):
+            batch.drop_column(column)
+    with op.batch_alter_table("review_tickets") as batch:
+        for column in (
+            "analysis_areas",
+            "analysis_summary",
+            "analysis_workflow_id",
+            "analysis_error",
+            "analysis_status",
+        ):
+            batch.drop_column(column)

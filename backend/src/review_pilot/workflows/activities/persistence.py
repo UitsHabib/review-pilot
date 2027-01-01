@@ -1,8 +1,6 @@
 from datetime import datetime
 from uuid import UUID
 
-from temporalio import activity
-
 from review_pilot.db.session import AsyncSessionLocal
 from review_pilot.models import IngestionStatus, ReviewTicket, ReviewTicketStatus
 from review_pilot.repositories import (
@@ -20,7 +18,6 @@ _EXECUTION_STATUS = {
 }
 
 
-@activity.defn
 async def update_status(
     ticket_id: str,
     workflow_id: str,
@@ -50,7 +47,6 @@ async def update_status(
         await session.commit()
 
 
-@activity.defn
 async def persist_metadata(ticket_id: str, metadata: GitHubPRMetadata) -> None:
     """Store PR metadata on the ticket and replace its commits."""
     ticket_uuid = UUID(ticket_id)

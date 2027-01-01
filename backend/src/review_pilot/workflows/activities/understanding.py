@@ -5,8 +5,7 @@ from typing import Any, TypeVar
 from uuid import UUID
 
 from sqlalchemy import delete, select
-from temporalio import activity
-from temporalio.exceptions import ApplicationError
+from review_pilot.core.exceptions import ApplicationError
 
 from review_pilot.analysis.hunks import Hunk, parse_hunks
 from review_pilot.analysis.parsing import MalformedOutputError
@@ -160,7 +159,6 @@ async def _set_failed(ticket_id: UUID, error: str) -> None:
         await session.commit()
 
 
-@activity.defn
 async def prepare_understanding(
     ticket_id: str,
     workflow_id: str,
@@ -226,7 +224,6 @@ async def prepare_understanding(
     return UnderstandingPlan(groups=groups, worktree=worktree, note=note)
 
 
-@activity.defn
 async def understand_intent(ticket_id: str, provider: str, worktree: str | None) -> str | None:
     """Why the PR exists and what it should deliver. Returns an error code, or None on success."""
     ticket_uuid = UUID(ticket_id)
@@ -278,7 +275,6 @@ async def understand_intent(ticket_id: str, provider: str, worktree: str | None)
     return None
 
 
-@activity.defn
 async def understand_files(
     ticket_id: str, file_ids: list[str], provider: str, worktree: str | None
 ) -> GroupResult:
@@ -347,7 +343,6 @@ async def understand_files(
     return GroupResult(completed=len(by_path), failed=len(allowed) - len(by_path))
 
 
-@activity.defn
 async def understand_coverage(ticket_id: str, provider: str, worktree: str | None) -> str | None:
     """Check each expected behaviour against the change. Returns an error code, or None."""
     ticket_uuid = UUID(ticket_id)
@@ -420,7 +415,6 @@ async def understand_coverage(ticket_id: str, provider: str, worktree: str | Non
     return None
 
 
-@activity.defn
 async def plan_review_path(ticket_id: str, provider: str, worktree: str | None) -> str | None:
     """Ordered reading steps with the hunks to focus on. Returns an error code, or None."""
     ticket_uuid = UUID(ticket_id)
@@ -488,7 +482,6 @@ async def plan_review_path(ticket_id: str, provider: str, worktree: str | None) 
     return None
 
 
-@activity.defn
 async def finalize_understanding(
     ticket_id: str, local_path: str | None, errors: list[str], note: str | None
 ) -> str:
@@ -517,7 +510,6 @@ async def finalize_understanding(
         return status.value
 
 
-@activity.defn
 async def mark_understanding_failed(ticket_id: str, local_path: str | None, error: str) -> None:
     """Drop the worktree and record the failure unless a specific error is already stored."""
     await remove_worktree(local_path, ticket_id)

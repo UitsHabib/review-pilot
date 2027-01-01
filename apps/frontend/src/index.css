@@ -1,30 +1,95 @@
-@import '@fontsource-variable/inter';
-@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* Dark graphite + deep sage surfaces, warm amber accent, soft off-white type. */
 html {
+  color-scheme: dark;
   scroll-behavior: smooth;
 }
 
 body {
   margin: 0;
-  font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  background: #f4f5f7;
-  color: #0e1525;
+  min-height: 100vh;
+  font-family: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-feature-settings: 'ss01' 1, 'cv11' 1;
+  background-color: #0f1512;
+  background-image:
+    radial-gradient(1020px 920px at -12% 58%, rgba(67, 142, 90, 0.52), transparent 61%),
+    radial-gradient(780px 600px at 2% 106%, rgba(213, 163, 72, 0.24), transparent 63%),
+    radial-gradient(920px 720px at 102% -4%, rgba(74, 122, 148, 0.36), transparent 61%),
+    radial-gradient(900px 660px at 84% 104%, rgba(130, 76, 146, 0.32), transparent 63%),
+    radial-gradient(700px 460px at 46% 100%, rgba(196, 72, 86, 0.12), transparent 66%),
+    linear-gradient(160deg, #0c1310 0%, #111a15 45%, #0f1612 100%);
+  background-attachment: fixed;
+  color: #ecefe9;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
+::selection {
+  background: rgb(227 176 75 / 0.28);
+  color: #ecefe9;
+}
+
 :focus-visible {
-  outline: 2px solid #3a4bdb;
+  outline: 2px solid #e3b04b;
   outline-offset: 2px;
 }
 
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: #e3b04b;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+dialog::backdrop {
+  background: rgb(5 9 7 / 0.72);
+  backdrop-filter: blur(3px);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #344138 transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #2f3b34;
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #46574c;
+  background-clip: content-box;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-pulse, .animate-soft-pulse, .animate-spin {
+  .animate-pulse,
+  .animate-soft-pulse,
+  .animate-spin {
     animation: none !important;
   }
+}
+
+/* Native select with the arrow inset from the right edge. */
+select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2397a39a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  background-size: 1rem;
+  padding-right: 2.25rem !important;
 }

@@ -21,7 +21,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   cli_error: 'The AI CLI failed. Check that it is installed and signed in, or try the other provider.',
   timeout: 'The AI took too long to respond.',
   malformed_output: 'The AI returned output that could not be read.',
-  start_failed: 'Could not start the review. Is the workflow service running?',
+  start_failed: 'Could not start the review. Try again.',
+  interrupted: 'The app closed before the review finished. Run it again to continue.',
   worktree_failed: 'Could not prepare a checkout of the pull request from your local repository.',
   unknown: 'The review failed unexpectedly.',
 };
@@ -44,9 +45,9 @@ export function hasFindingsResults(ticket: Pick<ReviewTicketDetail, 'findings_st
 }
 
 export const SEVERITY_STYLE: Record<FindingSeverity, string> = {
-  high: 'bg-red-100 text-red-800 border-red-300',
-  medium: 'bg-yellow-100 text-yellow-800 border-yellow-300',
-  low: 'bg-slate-100 text-slate-700 border-slate-300',
+  high: 'bg-st-attention-bg text-st-attention-fg border-red-400/40',
+  medium: 'bg-st-waiting-bg text-st-waiting-fg border-st-waiting-dot/50',
+  low: 'bg-white/5 text-body border-line-strong',
 };
 
 export const CATEGORY_LABEL: Record<FindingCategory, string> = {
@@ -57,8 +58,8 @@ export const CATEGORY_LABEL: Record<FindingCategory, string> = {
   gap: 'Gap',
 };
 
-const PRIMARY_BUTTON = 'px-3 py-1 text-sm bg-slate-900 text-white rounded hover:bg-slate-700';
-const SECONDARY_BUTTON = 'px-3 py-1 text-sm border border-slate-300 rounded bg-white hover:bg-slate-100';
+const PRIMARY_BUTTON = 'px-3 py-1 text-sm bg-brand text-brand-ink rounded hover:bg-brand-hover';
+const SECONDARY_BUTTON = 'px-3 py-1 text-sm border border-line-strong rounded bg-surface hover:bg-white/5';
 
 export function lineLabel(f: Pick<Finding, 'start_line' | 'end_line'>): string {
   return f.end_line > f.start_line ? `lines ${f.start_line}-${f.end_line}` : `line ${f.start_line}`;
@@ -101,30 +102,30 @@ export function FindingCallout({
   return (
     <div
       data-testid={`callout-${f.id}`}
-      className={`my-1 mx-2 overflow-hidden rounded-md border bg-white text-sm ${
-        active ? 'border-amber-400 ring-2 ring-amber-300' : 'border-slate-300'
+      className={`my-1 mx-2 overflow-hidden rounded-md border bg-surface text-sm ${
+        active ? 'border-st-waiting-dot ring-2 ring-st-waiting-dot/40' : 'border-line-strong'
       }`}
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-[#f6f8fa] px-3 py-2">
-        <span className="rounded-full bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white">AI review</span>
+      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-page/60 px-3 py-2">
+        <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-semibold text-brand-ink">AI review</span>
         <SeverityBadge severity={f.severity} />
-        <span className="text-xs text-slate-600">{CATEGORY_LABEL[f.category]}</span>
+        <span className="text-xs text-muted">{CATEGORY_LABEL[f.category]}</span>
         {active && highlighted ? (
-          <button type="button" onClick={onClear} className="ml-auto text-xs font-medium text-blue-700 hover:underline">
+          <button type="button" onClick={onClear} className="ml-auto text-xs font-medium text-link hover:underline">
             Remove highlight
           </button>
         ) : (
-          <button type="button" onClick={() => onJump(f)} className="ml-auto text-xs font-medium text-blue-700 hover:underline">
+          <button type="button" onClick={() => onJump(f)} className="ml-auto text-xs font-medium text-link hover:underline">
             Highlight {lineLabel(f)}
           </button>
         )}
       </div>
       <div className="space-y-2 px-3 py-2">
-        <p className="font-semibold text-slate-900">{f.title}</p>
+        <p className="font-semibold text-ink">{f.title}</p>
         <Markdown>{f.description}</Markdown>
         {f.suggestion && (
-          <div className="rounded-md border border-green-200 bg-green-50 px-3 py-2">
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-green-800">Suggested fix</p>
+          <div className="rounded-md border border-st-done-dot/40 bg-st-done-bg px-3 py-2">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-st-done-fg">Suggested fix</p>
             <Markdown>{f.suggestion}</Markdown>
           </div>
         )}
@@ -223,10 +224,10 @@ export function FindingsSection({
     <form
       onSubmit={submitForm}
       aria-label="Review this PR"
-      className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-3"
+      className="rounded-md border border-line bg-page/50 p-4 space-y-3"
     >
       <div className="space-y-1">
-        <label htmlFor="findings-path" className="block text-sm font-bold text-slate-900">
+        <label htmlFor="findings-path" className="block text-sm font-bold text-ink">
           Local codebase path
         </label>
         <input
@@ -234,27 +235,27 @@ export function FindingsSection({
           type="text"
           value={pathValue}
           onChange={(e) => setPath(e.target.value)}
-          className="w-full border border-slate-300 rounded px-2 py-1 text-sm font-mono bg-white"
+          className="w-full border border-line-strong rounded px-2 py-1 text-sm font-mono bg-surface"
         />
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-subtle">
           Path to your local clone of this repository, so the AI can read callers and tests. Leave empty to
           review the diff only.
         </p>
         {pathError && (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-st-attention-fg">
             {pathError}
           </p>
         )}
       </div>
       <div className="space-y-1">
-        <label htmlFor="findings-mode" className="block text-sm font-bold text-slate-900">
+        <label htmlFor="findings-mode" className="block text-sm font-bold text-ink">
           Review depth
         </label>
         <select
           id="findings-mode"
           value={mode}
           onChange={(e) => setMode(e.target.value as FindingsMode)}
-          className="text-sm border border-slate-300 rounded px-2 py-1 bg-white"
+          className="text-sm border border-line-strong rounded px-2 py-1 bg-surface"
         >
           <option value="grouped">Grouped calls (cheaper)</option>
           <option value="per_file">One call per file (deeper, more calls)</option>
@@ -273,8 +274,8 @@ export function FindingsSection({
   );
 
   const confirmation = overLimit && (
-    <div role="alertdialog" aria-label="Over size limit" className="rounded-md border border-slate-300 bg-white p-4 space-y-3">
-      <p className="text-sm text-slate-800">
+    <div role="alertdialog" aria-label="Over size limit" className="rounded-md border border-line-strong bg-surface p-4 space-y-3">
+      <p className="text-sm text-body">
         This PR has {overLimit.detail.files} files / {overLimit.detail.changed_lines} changed lines, over the
         limit of {overLimit.detail.max_files} files / {overLimit.detail.max_changed_lines} lines. The review
         will use more AI calls and may be slower.
@@ -298,7 +299,7 @@ export function FindingsSection({
   const renderItem = (f: Finding) => {
     const file = files.find((x) => x.id === f.file_id || x.file_path === f.file_path);
     return (
-      <li key={f.id} className="flex items-start gap-2 rounded border border-slate-200 bg-white p-2">
+      <li key={f.id} className="flex items-start gap-2 rounded border border-line bg-surface p-2">
         <input
           type="checkbox"
           aria-label={`Mark "${f.title}" checked`}
@@ -309,24 +310,24 @@ export function FindingsSection({
         <button
           type="button"
           onClick={() => onOpenFinding(f, file)}
-          className="flex-1 text-left rounded hover:bg-slate-50 px-1 space-y-0.5"
+          className="flex-1 text-left rounded hover:bg-page/50 px-1 space-y-0.5"
         >
           <span className="flex flex-wrap items-center gap-2">
             <SeverityBadge severity={f.severity} />
-            <span className="text-xs text-slate-600">{CATEGORY_LABEL[f.category]}</span>
-            <span className={`text-sm font-semibold text-slate-900 ${f.done ? 'line-through text-slate-500' : ''}`}>
+            <span className="text-xs text-muted">{CATEGORY_LABEL[f.category]}</span>
+            <span className={`text-sm font-semibold text-ink ${f.done ? 'line-through text-subtle' : ''}`}>
               {f.title}
             </span>
           </span>
-          <span className="block text-sm text-slate-700 line-clamp-2">{f.description}</span>
-          <span className="block text-xs font-mono text-slate-700" title={f.file_path}>
+          <span className="block text-sm text-body line-clamp-2">{f.description}</span>
+          <span className="block text-xs font-mono text-body" title={f.file_path}>
             {fileName(f.file_path)} · {lineLabel(f)}
           </span>
         </button>
         <button
           type="button"
           onClick={() => void update(f, { dismissed: !f.dismissed })}
-          className="text-xs underline text-slate-600 hover:text-slate-900 shrink-0"
+          className="text-xs underline text-muted hover:text-ink shrink-0"
         >
           {f.dismissed ? 'Restore' : 'Dismiss'}
         </button>
@@ -337,7 +338,7 @@ export function FindingsSection({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-4">
-        <h3 className="text-lg font-semibold text-slate-900">Review findings</h3>
+        <h3 className="text-lg font-semibold text-ink">Review findings</h3>
         {!active && !formOpen && !overLimit && status !== 'not_started' && (
           <button
             type="button"
@@ -351,7 +352,7 @@ export function FindingsSection({
 
       {status === 'not_started' && !formOpen && !overLimit && (
         <div className="space-y-2">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted">
             Optional. The AI reads the changed code and flags bugs, gaps and edge cases. Click a finding to
             jump to the exact lines in the diff.
           </p>
@@ -362,26 +363,26 @@ export function FindingsSection({
       )}
 
       {failed && (
-        <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
+        <div role="alert" className="bg-st-attention-bg border border-red-400/30 rounded-lg p-3 text-sm text-st-attention-fg">
           {findingsErrorMessage(ticket.findings_error)}
         </div>
       )}
       {status === 'partial' && (
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-muted">
           The review finished with problems, so some files may be missing. {findingsErrorMessage(ticket.findings_error)}
         </p>
       )}
       {hasFindingsResults(ticket) && !active && isOutdated(ticket.findings_head_sha, ticket.head_sha) && (
         <OutdatedNotice what="review" />
       )}
-      {error && <p className="text-sm text-red-700">{error}</p>}
+      {error && <p className="text-sm text-st-attention-fg">{error}</p>}
 
       {showForm && !overLimit && form}
       {confirmation}
 
       {active && (
         <div className="space-y-2">
-          <p role="status" className="text-sm text-slate-600">
+          <p role="status" className="text-sm text-muted">
             Reviewing the PR… {findings.length} finding(s) so far
           </p>
           <AnalysisTerminal lines={lines} running />
@@ -389,12 +390,12 @@ export function FindingsSection({
       )}
 
       {hasFindingsResults(ticket) && findings.length === 0 && !active && (
-        <p className="text-sm text-slate-600">No problems found.</p>
+        <p className="text-sm text-muted">No problems found.</p>
       )}
 
       {open.length > 0 && (
         <section aria-label="Findings" className="space-y-2">
-          <p className="text-xs font-bold text-slate-700">
+          <p className="text-xs font-bold text-body">
             {checked} of {open.length} checked
           </p>
           <ul className="space-y-2">{open.map(renderItem)}</ul>
@@ -407,7 +408,7 @@ export function FindingsSection({
             type="button"
             aria-expanded={showDismissed}
             onClick={() => setShowDismissed((v) => !v)}
-            className="text-sm underline text-blue-700"
+            className="text-sm underline text-link"
           >
             {showDismissed ? 'Hide' : 'Show'} {dismissed.length} dismissed
           </button>
@@ -421,7 +422,7 @@ export function FindingsSection({
             type="button"
             aria-expanded={showOutput}
             onClick={() => setShowOutput((v) => !v)}
-            className="text-sm underline text-blue-700"
+            className="text-sm underline text-link"
           >
             {showOutput ? 'Hide review output' : 'Show review output'}
           </button>
@@ -452,10 +453,10 @@ export function FindingsPanel({ ticketId, files, findings, onChanged, onSelectFi
   };
 
   return (
-    <section aria-label="Review findings" className="rounded-md border border-slate-200 bg-white p-3 space-y-2">
+    <section aria-label="Review findings" className="rounded-md border border-line bg-surface p-3 space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">Review findings</h4>
-        <span className="text-xs font-bold text-slate-700">
+        <h4 className="text-xs font-bold uppercase tracking-wider text-ink">Review findings</h4>
+        <span className="text-xs font-bold text-body">
           {done} of {open.length} done
         </span>
       </div>
@@ -474,15 +475,15 @@ export function FindingsPanel({ ticketId, files, findings, onChanged, onSelectFi
               <button
                 type="button"
                 onClick={() => onSelectFinding(finding, file)}
-                className="flex-1 text-left rounded hover:bg-slate-100 px-1"
+                className="flex-1 text-left rounded hover:bg-white/5 px-1"
               >
                 <span className="flex items-center gap-1">
                   <SeverityBadge severity={finding.severity} />
-                  <span className={`text-sm font-semibold text-slate-900 ${finding.done ? 'line-through text-slate-500' : ''}`}>
+                  <span className={`text-sm font-semibold text-ink ${finding.done ? 'line-through text-subtle' : ''}`}>
                     {finding.title}
                   </span>
                 </span>
-                <span className="block text-xs font-mono text-slate-700" title={finding.file_path}>
+                <span className="block text-xs font-mono text-body" title={finding.file_path}>
                   {finding.file_path.split('/').pop()}
                 </span>
               </button>

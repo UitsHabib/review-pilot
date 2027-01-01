@@ -26,11 +26,8 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(), nullable=False),
     )
     op.create_index("ix_ai_providers_key", "ai_providers", ["key"], unique=True)
-    # Usage rows are keyed by the provider's CLI kind, but allow room for longer names.
-    op.alter_column("ai_usage", "provider", type_=sa.String(48), existing_type=sa.String(16))
 
 
 def downgrade() -> None:
-    op.alter_column("ai_usage", "provider", type_=sa.String(16), existing_type=sa.String(48))
     op.drop_index("ix_ai_providers_key", table_name="ai_providers")
     op.drop_table("ai_providers")

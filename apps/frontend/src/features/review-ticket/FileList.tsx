@@ -3,10 +3,10 @@ import { ChangedFile, ChangeType, FileSort } from '../../types/api';
 import { AnalysisBadges } from './analysis';
 
 const STATUS_MARK: Record<ChangeType, { symbol: string; style: string; label: string }> = {
-  added: { symbol: '+', style: 'text-[#1a7f37]', label: 'added' },
-  modified: { symbol: '●', style: 'text-[#9a6700]', label: 'modified' },
-  removed: { symbol: '−', style: 'text-[#cf222e]', label: 'removed' },
-  renamed: { symbol: '→', style: 'text-[#0969da]', label: 'renamed' },
+  added: { symbol: '+', style: 'text-st-done-fg', label: 'added' },
+  modified: { symbol: '●', style: 'text-st-waiting-fg', label: 'modified' },
+  removed: { symbol: '−', style: 'text-st-attention-fg', label: 'removed' },
+  renamed: { symbol: '→', style: 'text-link', label: 'renamed' },
 };
 
 interface FileListProps {
@@ -87,14 +87,14 @@ function FileRow({
         onClick={() => onSelect(file)}
         title={file.previous_path ? `${file.previous_path} → ${file.file_path}` : file.file_path}
         style={{ paddingLeft: `${depth * 14 + 8}px` }}
-        className={`w-full flex items-center gap-2 py-1 pr-2 text-left text-sm hover:bg-slate-100 rounded ${
-          selected ? 'bg-blue-50 font-semibold' : ''
+        className={`w-full flex items-center gap-2 py-1 pr-2 text-left text-sm hover:bg-white/5 rounded ${
+          selected ? 'bg-link-soft/60 font-semibold' : ''
         }`}
       >
         <span className={`w-4 text-center shrink-0 ${mark.style}`} role="img" aria-label={mark.label}>
           {mark.symbol}
         </span>
-        <span className="truncate font-mono text-slate-900">
+        <span className="truncate font-mono text-ink">
           {flat ? file.file_path : baseName(file.file_path)}
         </span>
         <span className="ml-auto">
@@ -115,9 +115,9 @@ function DirNode(props: LevelProps) {
         aria-expanded={open}
         onClick={() => toggle(node.path)}
         style={{ paddingLeft: `${depth * 14 + 8}px` }}
-        className="w-full flex items-center gap-2 py-1 pr-2 text-left text-sm hover:bg-slate-100 rounded text-slate-700"
+        className="w-full flex items-center gap-2 py-1 pr-2 text-left text-sm hover:bg-white/5 rounded text-body"
       >
-        <span className="w-4 text-center shrink-0 text-slate-500">{open ? '▾' : '▸'}</span>
+        <span className="w-4 text-center shrink-0 text-subtle">{open ? '▾' : '▸'}</span>
         <span className="truncate font-mono">{node.name}</span>
       </button>
       {open && <TreeLevel {...props} depth={depth + 1} />}
@@ -157,7 +157,7 @@ export function FileList({ files, selectedId, onSelect, sort = 'path' }: FileLis
   const tree = useMemo(() => buildTree(visible), [visible]);
 
   if (files.length === 0) {
-    return <p className="text-sm text-slate-600">No changed files.</p>;
+    return <p className="text-sm text-muted">No changed files.</p>;
   }
 
   const toggle = (path: string) =>
@@ -175,10 +175,10 @@ export function FileList({ files, selectedId, onSelect, sort = 'path' }: FileLis
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Filter changed files"
         aria-label="Filter changed files"
-        className="w-full border border-slate-300 rounded px-2 py-1 text-sm"
+        className="w-full border border-line-strong rounded px-2 py-1 text-sm"
       />
       {visible.length === 0 ? (
-        <p className="text-sm text-slate-600">No matching files.</p>
+        <p className="text-sm text-muted">No matching files.</p>
       ) : sort !== 'path' ? (
         <ul aria-label={`Files sorted by ${sort}`}>
           {visible.map((file) => (
